@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: quiz-night
+    runtime: node
+    plan: free
+    buildCommand: npm ci --omit=dev
+    startCommand: npm start
+    healthCheckPath: /healthz
+    numInstances: 1

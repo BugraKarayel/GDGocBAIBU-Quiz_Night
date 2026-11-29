@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz Night - Host</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">✦ QUIZ NIGHT · HOST</div>
+  <div id="err" class="error center"></div>
+
+  <!-- quiz list -->
+  <div id="v-list" class="card">
+    <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><button id="newQuiz">+ Yeni Quiz</button></div>
+    <div id="quizzes"></div>
+  </div>
+
+  <!-- editor -->
+  <div id="v-edit" class="card hidden">
+    <h2>Quiz Düzenle</h2>
+    <label class="muted">Quiz başlığı</label>
+    <input id="qzTitle" maxlength="80" placeholder="Quiz başlığı">
+    <div id="qlist" style="margin-top:16px"></div>
+    <div class="row">
+      <button id="addQ" class="secondary">+ Soru Ekle</button>
+      <span class="grow"></span>
+      <button id="cancelEdit" class="secondary">İptal</button>
+      <button id="saveQuiz">Kaydet</button>
+    </div>
+  </div>
+
+  <!-- lobby -->
+  <div id="v-lobby" class="card center hidden">
+    <div class="muted" id="lobbyTitle"></div>
+    <p class="muted">Katılmak için şu adrese git:</p>
+    <div id="joinUrl" style="font-size:1.4rem;font-weight:700"></div>
+    <p class="muted">ve PIN'i gir:</p>
+    <div class="pin" id="pin"></div>
+    <h3><span id="pcount">0</span> oyuncu</h3>
+    <div id="players" class="players"></div>
+    <div class="row" style="justify-content:center;margin-top:20px">
+      <button id="cancelGame" class="secondary">İptal</button>
+      <button id="startBtn" class="big" disabled>Başlat</button>
+    </div>
+  </div>
+
+  <!-- question -->
+  <div id="v-question" class="hidden">
+    <div class="row" style="justify-content:space-between">
+      <span class="pill" id="hqNum"></span>
+      <div class="countdown" id="cd"></div>
+      <span class="pill"><span id="answered">0</span> cevap</span>
+    </div>
+    <div class="qtext" id="hqText"></div>
+    <div id="hqOpts" class="hostopts"></div>
+    <div id="barsBox" class="hidden"><div id="bars" class="bars"></div></div>
+    <div class="row" style="justify-content:center;margin-top:20px">
+      <button id="nextBtn" class="big">Soruyu Bitir</button>
+    </div>
+  </div>
+
+  <!-- leaderboard -->
+  <div id="v-lb" class="card hidden">
+    <h2 class="center">Sıralama</h2>
+    <ol id="lb" class="lb"></ol>
+    <div class="row" style="justify-content:center"><button id="lbNext" class="big">Sonraki</button></div>
+  </div>
+
+  <!-- final -->
+  <div id="v-final" class="card center hidden">
+    <h2>🏆 Podyum</h2>
+    <div id="podium" class="podium"></div>
+    <ol id="rest" class="lb" style="text-align:left" start="4"></ol>
+    <button id="again" class="big">Quiz listesine dön</button>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/host.js"></script>
+</body>
+</html>

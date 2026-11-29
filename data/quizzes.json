@@ -1,0 +1,67 @@
+[
+  {
+    "id": "sample-genel-kultur",
+    "title": "Genel Kültür (Örnek)",
+    "questions": [
+      {
+        "text": "Türkiye'nin başkenti neresidir?",
+        "options": [
+          "İstanbul",
+          "Ankara",
+          "İzmir",
+          "Bursa"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500
+      },
+      {
+        "text": "Dünyanın en büyük okyanusu hangisidir?",
+        "options": [
+          "Atlas",
+          "Hint",
+          "Pasifik",
+          "Arktik"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 1000
+      },
+      {
+        "text": "Bir üçgenin iç açıları toplamı kaç derecedir?",
+        "options": [
+          "90",
+          "180",
+          "270",
+          "360"
+        ],
+        "correct": 1,
+        "time": 20,
+        "points": 1000
+      },
+      {
+        "text": "Hangisi bir programlama dilidir?",
+        "options": [
+          "Python",
+          "Cobra Kai",
+          "Kobra Çorbası"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 1000
+      },
+      {
+        "text": "Güneş sistemindeki en büyük gezegen hangisidir?",
+        "options": [
+          "Satürn",
+          "Dünya",
+          "Jüpiter",
+          "Mars"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 2000
+      }
+    ]
+  }
+]

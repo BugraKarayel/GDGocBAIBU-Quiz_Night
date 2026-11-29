@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>Quiz Night - Oyuna Katıl</title>
+<link rel="stylesheet" href="/style.css">
+</head>
+<body class="player-body">
+<div class="wrap">
+  <div id="reconn" class="pill hidden" style="background:var(--bad);color:#fff;text-align:center">Bağlantı koptu, yeniden bağlanılıyor...</div>
+  <div class="logo">✦ QUIZ NIGHT</div>
+
+  <div id="v-join" class="card stack">
+    <h2 class="center">Oyuna Katıl</h2>
+    <input id="pin" inputmode="numeric" maxlength="6" placeholder="Oyun PIN'i" autocomplete="off">
+    <input id="name" maxlength="16" placeholder="Takma adın" autocomplete="off">
+    <button id="joinBtn" class="big">Katıl</button>
+    <div id="joinErr" class="error center"></div>
+  </div>
+
+  <div id="v-lobby" class="card center hidden">
+    <div class="bigtext" id="lobbyName"></div>
+    <p class="muted">Katıldın! Host oyunu başlatana kadar bekle...</p>
+    <div class="pill">PIN: <span id="lobbyPin"></span></div>
+  </div>
+
+  <div id="v-question" class="hidden" style="display:flex;flex-direction:column;flex:1">
+    <div class="row" style="justify-content:space-between;margin-bottom:8px">
+      <span class="pill" id="qNum"></span><span class="pill" id="qScore">0 puan</span>
+    </div>
+    <div class="timerbar"><div id="timerFill"></div></div>
+    <div id="answers" class="answers"></div>
+  </div>
+
+  <div id="v-wait" class="card center hidden"><div class="bigtext">Cevabın alındı</div><p class="muted">Diğer oyuncular bekleniyor...</p></div>
+
+  <div id="v-result" class="hidden">
+    <div id="fb" class="fb"><div class="bigtext" id="fbTitle"></div><div class="pts" id="fbPts"></div><p id="fbInfo"></p></div>
+  </div>
+
+  <div id="v-final" class="card center hidden">
+    <div class="bigtext">Oyun bitti!</div>
+    <div class="bigtext" id="finalRank" style="color:var(--accent)"></div>
+    <p id="finalScore"></p>
+    <button onclick="location.reload()">Yeni oyuna katıl</button>
+  </div>
+
+  <div id="v-ended" class="card center hidden">
+    <div class="bigtext">Oyun sona erdi</div>
+    <p id="endedMsg" class="muted"></p>
+    <button onclick="location.reload()">Ana sayfa</button>
+  </div>
+</div>
+<script src="/socket.io/socket.io.js"></script>
+<script src="/player.js"></script>
+</body>
+</html>
