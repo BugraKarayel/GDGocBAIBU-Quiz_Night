@@ -77,3 +77,9 @@ npm start
 HOST_PASSWORD=parolaniz node scripts/loadtest.js http://localhost:3000 100
 ```
 100 sahte oyuncu PIN ile katılır, tüm soruları rastgele cevaplar ve özet (başarı, gecikme) yazdırılır.
+
+### Kapasite ayarları
+Büyük etkinlikler (300+ oyuncu) için ortam değişkenleri:
+- `MAX_PLAYERS`: bir oyundaki en fazla oyuncu sayısı (varsayılan 500).
+- `MAX_CONN_PER_IP`: tek IP'den en fazla eşzamanlı bağlantı (varsayılan 600). Tüm salon aynı Wi-Fi'yi (tek IP) kullanabildiği için yüksek tutulur.
+- `JOIN_MAX_PER_IP`: tek IP'den 10 saniyede en fazla katılma denemesi (varsayılan 600).

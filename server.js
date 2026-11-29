@@ -10,9 +10,10 @@ const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'quizzes.json');
 
 const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
-const MAX_CONN_PER_IP = parseInt(process.env.MAX_CONN_PER_IP, 10) || 300;
+const MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 500;
+const MAX_CONN_PER_IP = parseInt(process.env.MAX_CONN_PER_IP, 10) || 600;
 // per-IP join cap is high by default: a whole classroom can share one NAT address; per-socket cap is 10/10s
-const JOIN_MAX_PER_IP = parseInt(process.env.JOIN_MAX_PER_IP, 10) || 300;
+const JOIN_MAX_PER_IP = parseInt(process.env.JOIN_MAX_PER_IP, 10) || 600;
 const MAX_GAMES = 50, MAX_GAMES_PER_IP = 3, MAX_QUIZZES = 50;
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const HOST_HASH = HOST_PASSWORD ? sha(HOST_PASSWORD) : null;
@@ -552,7 +553,7 @@ io.on('connection', (socket) => {
       p.sid = socket.id; p.connected = true;
     } else {
       if (game.state !== 'lobby') return cb({ ok: false, error: 'Oyun zaten başladı.' });
-      if (game.players.size >= 200) return cb({ ok: false, error: 'Oyun dolu.' });
+      if (game.players.size >= MAX_PLAYERS) return cb({ ok: false, error: 'Oyun dolu.' });
       p = { key, name, token: crypto.randomBytes(24).toString('hex'), sid: socket.id, connected: true, score: 0, streak: 0, last: null, lastEnd: null };
       game.players.set(key, p);
       queueLobby(game, name, null);
