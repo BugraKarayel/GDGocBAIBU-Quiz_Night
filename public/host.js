@@ -25,24 +25,78 @@ function renderList() {
     const item = el('div', 'quizitem');
     const info = el('div');
     info.appendChild(el('strong', null, q.title));
-    info.appendChild(el('div', 'muted', `${q.questions.length} soru`));
+    info.appendChild(el('div', 'muted', `${q.count} soru` + (q.images ? ` · ${q.images} görsel` : '')));
     const btns = el('div', 'row');
     const play = el('button', null, '▶ Oyunu Başlat'); play.onclick = () => createGame(q.id);
-    const edit = el('button', 'secondary', 'Düzenle'); edit.onclick = () => openEditor(q);
+    const edit = el('button', 'secondary', 'Düzenle'); edit.onclick = () => fetchQuiz(q.id, openEditor);
+    const dl = el('button', 'secondary', 'İndir'); dl.title = 'Quizi (görselleriyle) JSON olarak indir'; dl.onclick = () => fetchQuiz(q.id, downloadQuiz);
     const del = el('button', 'danger', 'Sil');
     del.onclick = () => { if (confirm(`"${q.title}" silinsin mi?`)) socket.emit('quiz:delete', q.id, loadList); };
-    btns.append(play, edit, del);
+    btns.append(play, edit, dl, del);
     item.append(info, btns);
     box.appendChild(item);
   });
 }
 $('newQuiz').onclick = () => openEditor(null);
+function fetchQuiz(id, fn) {
+  socket.emit('quiz:get', id, (q) => { if (q) fn(q); else flash('Quiz alınamadı.'); });
+}
+function downloadQuiz(q) {
+  const blob = new Blob([JSON.stringify(q)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = (q.title.replace(/[^\w\-ığüşöçİĞÜŞÖÇ ]+/g, '').trim() || 'quiz') + '.json';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+$('importQuiz').onclick = () => $('importFile').click();
+$('importFile').onchange = async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  if (f.size > 26 * 1024 * 1024) return flash('Dosya çok büyük (en fazla ~25 MB).');
+  let data;
+  try { data = JSON.parse(await f.text()); } catch (err) { return flash('Geçersiz JSON dosyası.'); }
+  const arr = (Array.isArray(data) ? data : [data]).filter(x => x && typeof x === 'object');
+  if (!arr.length) return flash('Dosyada quiz bulunamadı.');
+  let ok = 0, fail = '';
+  for (const q of arr) {
+    const qs = Array.isArray(q.questions) ? q.questions.map(x => (x && typeof x === 'object') ? { ...x } : x) : null;
+    const srcs = qs ? qs.map(x => ({ imgNew: true })) : [];
+    const res = qs ? await saveWithImages({ ...q, questions: qs }, srcs) : { ok: false, error: 'Geçersiz quiz.' };
+    if (res && res.ok) ok++; else fail = (res && res.error) || 'Kaydedilemedi.';
+  }
+  flash(fail ? `${ok} quiz yüklendi. Hata: ${fail}` : `${ok} quiz yüklendi.`);
+  loadList();
+};
+
+// ---------- image helpers ----------
+const MAX_IMG = 1000000; // chars of data URL after compression (~1 MB)
+function readAsDataURL(f) { return new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); }); }
+async function processImage(file) {
+  if (!/^image\/(png|jpeg|webp|gif)$/.test(file.type)) throw new Error('Desteklenmeyen dosya türü (PNG, JPEG, WEBP veya GIF).');
+  const orig = await readAsDataURL(file);
+  if (file.type === 'image/gif' && orig.length <= MAX_IMG) return orig;
+  if (file.type === 'image/gif') throw new Error('GIF çok büyük (en fazla ~1 MB).');
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = () => rej(new Error('Görsel okunamadı.')); img.src = orig; });
+  const k = Math.min(1, 1280 / Math.max(img.naturalWidth, img.naturalHeight));
+  const w = Math.max(1, Math.round(img.naturalWidth * k)), h = Math.max(1, Math.round(img.naturalHeight * k));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(img, 0, 0, w, h);
+  for (const qual of [0.8, 0.65, 0.5]) {
+    const out = c.toDataURL('image/jpeg', qual);
+    if (out.length <= MAX_IMG) return out;
+  }
+  throw new Error('Görsel sıkıştırmadan sonra bile 1 MB üzerinde. Daha küçük bir görsel seç.');
+}
 
 // ---------- editor ----------
 function blankQ() { return { text: '', options: ['', '', '', ''], correct: 0, time: 20, points: 1000 }; }
 function openEditor(q) {
   editing = q ? JSON.parse(JSON.stringify(q)) : { title: '', questions: [blankQ()] };
-  editing.questions.forEach(x => { while (x.options.length < 4) x.options.push(''); });
+  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; });
   $('qzTitle').value = editing.title;
   renderEditor();
   show('v-edit');
@@ -79,6 +133,23 @@ function renderEditor() {
     box.appendChild(head);
     const qt = el('input', 'qt'); qt.placeholder = 'Soru metni'; qt.maxLength = 200; qt.value = q.text; qt.style.marginTop = '8px';
     box.appendChild(qt);
+    const ir = el('div', 'imgrow');
+    const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/png,image/jpeg,image/webp,image/gif'; fi.className = 'hidden';
+    const add = el('button', 'secondary', q.image ? 'Görseli değiştir' : 'Görsel ekle'); add.type = 'button';
+    add.onclick = () => fi.click();
+    ir.append(add, fi);
+    if (q.image) {
+      const th = el('img', 'thumb'); th.src = q.image; th.alt = 'Önizleme';
+      const rm = el('button', 'danger', 'Kaldır'); rm.type = 'button';
+      rm.onclick = () => { syncEditor(); delete q.image; renderEditor(); };
+      ir.append(th, rm);
+    }
+    fi.onchange = async () => {
+      const f = fi.files[0]; if (!f) return;
+      try { const d = await processImage(f); syncEditor(); q.image = d; q.imgNew = true; renderEditor(); flash(''); }
+      catch (err) { flash(`Soru ${i + 1}: ${err.message}`); fi.value = ''; }
+    };
+    box.appendChild(ir);
     q.options.forEach((o, j) => {
       const r = el('div', 'optrow');
       const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'c' + i; radio.value = j; radio.checked = q.correct === j; radio.title = 'Doğru cevap';
@@ -105,14 +176,29 @@ $('saveQuiz').onclick = () => {
     if (!q.text.trim()) return flash(`Soru ${i + 1}: soru metni boş.`);
     if (opts.length < 2) return flash(`Soru ${i + 1}: en az 2 seçenek gerekli.`);
     if (!(q.correct in map)) return flash(`Soru ${i + 1}: doğru cevap boş bir seçenek.`);
-    clean.questions.push({ text: q.text.trim(), options: opts, correct: map[q.correct], time: q.time, points: q.points === undefined ? 1000 : q.points });
+    const item = { text: q.text.trim(), options: opts, correct: map[q.correct], time: q.time, points: q.points === undefined ? 1000 : q.points };
+    if (q.image) item.image = q.image;
+    clean.questions.push(item);
   }
-  socket.emit('quiz:save', clean, (res) => {
+  const flat = editing.questions.map(q => ({ image: q.image, imgNew: q.imgNew, orig: q.orig }));
+  saveWithImages(clean, flat).then((res) => {
     if (!res.ok) return flash(res.error);
     flash('');
     show('v-list'); loadList();
   });
 };
+// small packets only: upload each new image separately (quiz:image), then save the quiz with references
+async function saveWithImages(clean, srcs) {
+  for (let i = 0; i < clean.questions.length; i++) {
+    const s = srcs[i], item = clean.questions[i];
+    if (!item.image) continue;
+    if (!s.imgNew && s.orig !== undefined) { item.image = 'keep:' + s.orig; continue; }
+    const up = await new Promise(r => socket.emit('quiz:image', item.image, r));
+    if (!up || !up.ok) return { ok: false, error: `Soru ${i + 1}: ` + ((up && up.error) || 'görsel yüklenemedi.') };
+    item.image = 'ref:' + up.ref;
+  }
+  return new Promise(r => socket.emit('quiz:save', clean, r));
+}
 
 // ---------- game ----------
 function createGame(id) {
@@ -154,6 +240,9 @@ socket.on('question:start', (q) => {
   phase = 'question';
   $('hqNum').textContent = `Soru ${q.index + 1}/${q.total}`;
   $('hqText').textContent = q.text;
+  const hi = $('hqImg');
+  if (q.image && q.imageUrl) { hi.src = q.imageUrl; hi.classList.remove('hidden'); }
+  else { hi.classList.add('hidden'); hi.removeAttribute('src'); }
   $('answered').textContent = '0';
   $('barsBox').classList.add('hidden');
   const box = $('hqOpts'); box.innerHTML = '';

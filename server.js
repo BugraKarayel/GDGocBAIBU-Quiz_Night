@@ -24,7 +24,7 @@ const server = http.createServer(app);
 const io = new Server(server, {
   pingInterval: 20000,
   pingTimeout: 25000,
-  maxHttpBufferSize: 1e5,
+  maxHttpBufferSize: 2e6, // images are uploaded one per host-only event (quiz:image), so packets stay small
   perMessageDeflate: false,
 });
 
@@ -65,6 +65,25 @@ const connPerIp = new Map();
 
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
+const imgBuf = new WeakMap(); // question object -> { type, buf }
+app.get('/img/:pin/:q', (req, res) => {
+  if (!hit('img:' + clientIp(req), 1200, 10000)) return res.status(429).end();
+  const game = games.get(String(req.params.pin));
+  const qi = /^\d{1,3}$/.test(req.params.q) ? parseInt(req.params.q, 10) : -1;
+  if (!game || qi < 0 || qi > game.qIndex) return res.status(404).end();
+  const q = game.quiz.questions[qi];
+  if (!q || !q.image) return res.status(404).end();
+  let d = imgBuf.get(q);
+  if (!d) {
+    const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(q.image);
+    d = { type: m[1], buf: Buffer.from(m[2], 'base64') };
+    imgBuf.set(q, d);
+  }
+  res.setHeader('Content-Type', d.type);
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  res.setHeader('Content-Length', d.buf.length);
+  res.end(d.buf);
+});
 app.get('/healthz', (req, res) => res.send('ok'));
 app.get('/api/info', (req, res) => {
   if (!isLocalReq(req)) return res.status(404).end();
@@ -72,25 +91,37 @@ app.get('/api/info', (req, res) => {
 });
 
 // ---------- Quiz storage ----------
+const IMG_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
+const MAX_IMG_LEN = 1.4 * 1024 * 1024; // data URL chars per image
+const MAX_QUIZ_BYTES = 25 * 1024 * 1024; // total images per quiz
+let quizCache = null;
 function loadQuizzes() {
+  if (quizCache) return quizCache;
   try {
-    return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    quizCache = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
   } catch (e) {
-    return [];
+    quizCache = [];
   }
+  return quizCache;
 }
 function saveQuizzes(list) {
   fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
   const tmp = DATA_FILE + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
   fs.renameSync(tmp, DATA_FILE);
+  quizCache = list;
+}
+function quizSummary(q) {
+  return { id: q.id, title: q.title, count: q.questions.length, images: q.questions.filter(x => x.image).length };
 }
 function sanitizeQuiz(q) {
   if (!q || typeof q !== 'object') return null;
   const title = String(q.title || '').trim().slice(0, 80);
   if (!title || !Array.isArray(q.questions) || q.questions.length === 0 || q.questions.length > 100) return null;
   const questions = [];
+  let total = 0;
   for (const x of q.questions) {
+    if (!x || typeof x !== 'object') return null;
     const text = String(x.text || '').trim().slice(0, 200);
     const options = (Array.isArray(x.options) ? x.options : []).map(o => String(o || '').trim().slice(0, 100)).filter(Boolean);
     if (!text || options.length < 2 || options.length > 4) return null;
@@ -100,7 +131,13 @@ function sanitizeQuiz(q) {
     let points = x.points === undefined || x.points === null || x.points === '' ? 1000 : Number(x.points);
     if (!Number.isFinite(points)) points = 1000;
     points = Math.min(100000, Math.max(0, Math.round(points)));
-    questions.push({ text, options, correct, time, points });
+    const item = { text, options, correct, time, points };
+    if (typeof x.image === 'string' && x.image.length <= MAX_IMG_LEN && IMG_RE.test(x.image)) {
+      total += x.image.length;
+      if (total > MAX_QUIZ_BYTES) return null;
+      item.image = x.image;
+    }
+    questions.push(item);
   }
   const id = typeof q.id === 'string' && /^[\w-]{1,64}$/.test(q.id) ? q.id : crypto.randomUUID();
   return { id, title, questions };
@@ -157,9 +194,13 @@ function endGame(game, reason) {
   io.in(room(game)).socketsLeave([room(game), proom(game)]);
 }
 
+function imgInfo(game) {
+  const q = game.quiz.questions[game.qIndex];
+  return q.image ? { image: true, imageUrl: `/img/${game.pin}/${game.qIndex}` } : { image: false };
+}
 function questionPayloadFor(game, remaining) {
   const q = game.quiz.questions[game.qIndex];
-  return { index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, time: remaining };
+  return { index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, time: remaining, ...imgInfo(game) };
 }
 
 function sendQuestion(game) {
@@ -169,7 +210,7 @@ function sendQuestion(game) {
   game.qStart = Date.now();
   for (const p of game.players.values()) { p.last = null; p.lastEnd = null; }
   io.to(game.hostId).emit('question:start', {
-    index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, time: q.time, points: q.points,
+    index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, time: q.time, points: q.points, ...imgInfo(game),
   });
   io.to(proom(game)).emit('question:start', questionPayloadFor(game, q.time));
   game.timer = setTimeout(() => endQuestion(game), q.time * 1000 + 300);
@@ -227,6 +268,7 @@ io.use((socket, next) => {
   next();
 });
 
+const DENIED = { ok: false, error: 'Yetkisiz.' };
 io.on('connection', (socket) => {
   const ip = socket.data.ip;
   socket.data.isHost = !HOST_HASH && isLocalReq(socket.request);
@@ -236,6 +278,15 @@ io.on('connection', (socket) => {
   });
 
   // ----- host auth -----
+  // non-hosts never get to run quiz handlers (large payloads are only useful to authenticated hosts)
+  socket.use((packet, next) => {
+    if (!socket.data.isHost && typeof packet[0] === 'string' && packet[0].startsWith('quiz:')) {
+      const cb = packet[packet.length - 1];
+      if (typeof cb === 'function') cb(packet[0] === 'quiz:list' ? [] : DENIED);
+      return;
+    }
+    next();
+  });
   socket.on('host:auth', (pw, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
     if (socket.data.isHost) return cb({ ok: true });
@@ -248,19 +299,51 @@ io.on('connection', (socket) => {
     hit('authfail:' + ip, 5, 60000);
     cb({ ok: false, error: 'Parola yanlış.' });
   });
-  const DENIED = { ok: false, error: 'Yetkisiz.' };
   // ----- host: quiz management -----
   socket.on('quiz:list', (_, cb) => {
     if (typeof cb !== 'function') return;
-    cb(socket.data.isHost ? loadQuizzes() : []);
+    cb(socket.data.isHost ? loadQuizzes().map(quizSummary) : []);
+  });
+
+  socket.on('quiz:get', (id, cb) => {
+    if (typeof cb !== 'function') return;
+    if (!socket.data.isHost) return cb(null);
+    cb(loadQuizzes().find(x => x.id === id) || null);
+  });
+
+  // host-only: upload one image (<= ~1.4 MB) and get a reference to use in quiz:save
+  socket.on('quiz:image', (dataUrl, cb) => {
+    cb = typeof cb === 'function' ? cb : () => {};
+    if (!socket.data.isHost) return cb(DENIED);
+    if (typeof dataUrl !== 'string' || dataUrl.length > MAX_IMG_LEN || !IMG_RE.test(dataUrl)) return cb({ ok: false, error: 'Geçersiz veya çok büyük görsel.' });
+    const imgs = socket.data.imgs || (socket.data.imgs = new Map());
+    let size = 0; for (const v of imgs.values()) size += v.length;
+    if (imgs.size >= 100 || size + dataUrl.length > MAX_QUIZ_BYTES) return cb({ ok: false, error: 'Çok fazla bekleyen görsel.' });
+    const ref = crypto.randomBytes(8).toString('hex');
+    imgs.set(ref, dataUrl);
+    cb({ ok: true, ref });
   });
 
   socket.on('quiz:save', (quiz, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
     if (!socket.data.isHost) return cb(DENIED);
+    // resolve image references: "ref:<id>" (uploaded via quiz:image) or "keep:<index>" (existing image of this quiz)
+    if (quiz && Array.isArray(quiz.questions)) {
+      const old = typeof quiz.id === 'string' ? loadQuizzes().find(x => x.id === quiz.id) : null;
+      const used = [];
+      quiz = { ...quiz, questions: quiz.questions.map(x => {
+        if (!x || typeof x !== 'object') return x;
+        const r = typeof x.image === 'string' && x.image.length < 40 ? x.image : '';
+        let image;
+        if (r.startsWith('ref:') && socket.data.imgs) { image = socket.data.imgs.get(r.slice(4)); used.push(r.slice(4)); }
+        else if (r.startsWith('keep:') && old) { const oq = old.questions[parseInt(r.slice(5), 10)]; image = oq && oq.image; }
+        return { ...x, image };
+      }) };
+      for (const u of used) socket.data.imgs.delete(u);
+    }
     const clean = sanitizeQuiz(quiz);
     if (!clean) return cb({ ok: false, error: 'Geçersiz quiz. Başlık, soru metni, 2-4 seçenek ve doğru cevap gerekli.' });
-    const list = loadQuizzes();
+    const list = loadQuizzes().slice();
     const i = list.findIndex(x => x.id === clean.id);
     if (i < 0 && list.length >= MAX_QUIZZES) return cb({ ok: false, error: `En fazla ${MAX_QUIZZES} quiz kaydedilebilir.` });
     if (i >= 0) list[i] = clean; else list.push(clean);

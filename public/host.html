@@ -21,7 +21,8 @@
 
   <!-- quiz list -->
   <div id="v-list" class="card hidden">
-    <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><button id="newQuiz">+ Yeni Quiz</button></div>
+    <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><div class="row"><button id="importQuiz" class="secondary">Yükle</button><button id="newQuiz">+ Yeni Quiz</button></div></div>
+    <input id="importFile" type="file" accept="application/json,.json" class="hidden">
     <div id="quizzes"></div>
   </div>
 
@@ -62,6 +63,7 @@
       <span class="pill"><span id="answered">0</span> cevap</span>
     </div>
     <div class="qtext" id="hqText"></div>
+    <img id="hqImg" class="qimg hidden" alt="Soru görseli">
     <div id="hqOpts" class="hostopts"></div>
     <div id="barsBox" class="hidden"><div id="bars" class="bars"></div></div>
     <div class="row" style="justify-content:center;margin-top:20px">

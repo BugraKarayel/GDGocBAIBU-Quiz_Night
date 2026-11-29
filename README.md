@@ -22,6 +22,12 @@ Windows güvenlik duvarı izin sorarsa "Özel ağlar"a izin ver.
 2. "Oyunu Başlat" ile 6 haneli PIN oluşur. Oyuncular PIN ve takma adla katılır (aynı ad iki kez kullanılamaz).
 3. Host "Başlat"a basar; sorular sırayla gelir, süre bitince (veya herkes cevaplayınca) dağılım gösterilir, sonra sıralama, en sonda podyum.
 
+## Soru görselleri
+
+Quiz düzenleyicide her soruya isteğe bağlı görsel eklenebilir ("Görsel ekle", "Kaldır"). Görsel tarayıcıda küçültülür (en uzun kenar 1280 px, JPEG ~%80; GIF'ler olduğu gibi kalır) ve sıkıştırmadan sonra 1 MB'ı aşarsa reddedilir. Görsel `data/quizzes.json` içinde soruyla birlikte (`image`, data URL) saklanır; bir quizdeki toplam görsel boyutu en fazla 25 MB'dır. Görseller oyunculara soket üzerinden gönderilmez; `/img/<PIN>/<soru>` adresinden, yalnızca o oyun için ve sorusu gösterilmiş sorular için sunulur.
+
+**Yedekleme:** Render ücretsiz planında yeniden başlatmada yüklenen quizler (görselleriyle) kaybolabilir. Quiz listesindeki "İndir" düğmesiyle quizi JSON olarak indirip saklayın, gerekirse "Yükle" ile geri yükleyin.
+
 ## Puanlama
 
 Doğru cevap, sorunun azami puanının (varsayılan 1000) %50-%100'ü kadar puan kazandırır (ne kadar hızlıysa o kadar çok) + üst üste doğru cevap için seri bonusu.

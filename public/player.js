@@ -41,6 +41,9 @@ socket.on('question:start', (q) => {
   myScore = myScore || 0;
   $('qNum').textContent = `Soru ${q.index + 1}/${q.total}`;
   $('qScore').textContent = `${myScore} puan`;
+  const img = $('qImg');
+  if (q.image && q.imageUrl) { img.src = q.imageUrl; img.classList.remove('hidden'); }
+  else { img.classList.add('hidden'); img.removeAttribute('src'); }
   const box = $('answers');
   box.innerHTML = '';
   box.className = 'answers n' + q.count;
