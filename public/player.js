@@ -37,7 +37,23 @@ $('joinBtn').onclick = join;
 $('name').addEventListener('keydown', e => { if (e.key === 'Enter') join(); });
 $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') $('name').focus(); });
 
+const pAudio = $('qAudio');
+function stopPlayerAudio() {
+  try { pAudio.pause(); } catch (e) {}
+  pAudio.removeAttribute('src'); try { pAudio.load(); } catch (e) {}
+  $('audioBtn').classList.add('hidden');
+}
+function startPlayerAudio(q) {
+  stopPlayerAudio();
+  if (!q.audio || !q.audioUrl) return;
+  pAudio.src = q.audioUrl;
+  const p = pAudio.play();
+  if (p && p.catch) p.catch(() => { $('audioBtn').classList.remove('hidden'); });
+}
+$('audioBtn').onclick = () => { pAudio.play().then(() => $('audioBtn').classList.add('hidden')).catch(() => {}); };
+
 socket.on('question:start', (q) => {
+  startPlayerAudio(q);
   myScore = myScore || 0;
   $('qNum').textContent = `Soru ${q.index + 1}/${q.total}`;
   $('qScore').textContent = `${myScore} puan`;
@@ -84,6 +100,7 @@ function setFeedback(ok, points, streak, extra) {
 }
 
 socket.on('question:end', (r) => {
+  stopPlayerAudio();
   myScore = r.score;
   const fb = $('fb');
   const rankTxt = `Sıran: ${r.rank}. / ${r.total}  •  Toplam: ${r.score} puan`;
@@ -99,12 +116,14 @@ socket.on('question:end', (r) => {
 });
 
 socket.on('game:final', (r) => {
+  stopPlayerAudio();
   $('finalRank').textContent = r.rank === 1 ? '🥇 1. oldun!' : `${r.rank}. sıra`;
   $('finalScore').textContent = `${r.score} puan • ${r.total} oyuncu içinde`;
   show('v-final');
 });
 
 socket.on('game:ended', ({ reason }) => {
+  stopPlayerAudio();
   if (!joined) return;
   const msgs = {
     'host-left': 'Host oyundan ayrıldı.',

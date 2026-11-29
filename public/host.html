@@ -64,6 +64,13 @@
     </div>
     <div class="qtext" id="hqText"></div>
     <img id="hqImg" class="qimg hidden" alt="Soru görseli">
+    <div id="audioBar" class="audiobar hidden">
+      <audio id="hqAudio" preload="auto"></audio>
+      <button id="aPlay" class="secondary" type="button" aria-label="Oynat / duraklat">▶</button>
+      <button id="aReplay" class="secondary" type="button">Tekrar çal</button>
+      <span class="muted">🔊</span>
+      <input id="aVol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ses seviyesi" style="width:120px">
+    </div>
     <div id="hqOpts" class="hostopts"></div>
     <div id="barsBox" class="hidden"><div id="bars" class="bars"></div></div>
     <div class="row" style="justify-content:center;margin-top:20px">

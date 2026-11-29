@@ -2,6 +2,7 @@ const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
 const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-question', 'v-lb', 'v-final'];
+let hostKey = '';
 let authed = false, quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
 
 function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); }
@@ -25,11 +26,11 @@ function renderList() {
     const item = el('div', 'quizitem');
     const info = el('div');
     info.appendChild(el('strong', null, q.title));
-    info.appendChild(el('div', 'muted', `${q.count} soru` + (q.images ? ` · ${q.images} görsel` : '')));
+    info.appendChild(el('div', 'muted', `${q.count} soru` + (q.images ? ` · ${q.images} görsel` : '') + (q.audios ? ` · ${q.audios} ses` : '')));
     const btns = el('div', 'row');
     const play = el('button', null, '▶ Oyunu Başlat'); play.onclick = () => createGame(q.id);
     const edit = el('button', 'secondary', 'Düzenle'); edit.onclick = () => fetchQuiz(q.id, openEditor);
-    const dl = el('button', 'secondary', 'İndir'); dl.title = 'Quizi (görselleriyle) JSON olarak indir'; dl.onclick = () => fetchQuiz(q.id, downloadQuiz);
+    const dl = el('button', 'secondary', 'İndir'); dl.title = 'Quizi (görsel ve sesleriyle) JSON olarak indir'; dl.onclick = () => fetchQuiz(q.id, downloadQuiz);
     const del = el('button', 'danger', 'Sil');
     del.onclick = () => { if (confirm(`"${q.title}" silinsin mi?`)) socket.emit('quiz:delete', q.id, loadList); };
     btns.append(play, edit, dl, del);
@@ -53,7 +54,7 @@ $('importQuiz').onclick = () => $('importFile').click();
 $('importFile').onchange = async (e) => {
   const f = e.target.files[0]; e.target.value = '';
   if (!f) return;
-  if (f.size > 26 * 1024 * 1024) return flash('Dosya çok büyük (en fazla ~25 MB).');
+  if (f.size > 60 * 1024 * 1024) return flash('Dosya çok büyük (en fazla ~60 MB).');
   let data;
   try { data = JSON.parse(await f.text()); } catch (err) { return flash('Geçersiz JSON dosyası.'); }
   const arr = (Array.isArray(data) ? data : [data]).filter(x => x && typeof x === 'object');
@@ -61,7 +62,7 @@ $('importFile').onchange = async (e) => {
   let ok = 0, fail = '';
   for (const q of arr) {
     const qs = Array.isArray(q.questions) ? q.questions.map(x => (x && typeof x === 'object') ? { ...x } : x) : null;
-    const srcs = qs ? qs.map(x => ({ imgNew: true })) : [];
+    const srcs = qs ? qs.map(x => ({ imgNew: true, audNew: true })) : [];
     const res = qs ? await saveWithImages({ ...q, questions: qs }, srcs) : { ok: false, error: 'Geçersiz quiz.' };
     if (res && res.ok) ok++; else fail = (res && res.error) || 'Kaydedilemedi.';
   }
@@ -92,11 +93,41 @@ async function processImage(file) {
   throw new Error('Görsel sıkıştırmadan sonra bile 1 MB üzerinde. Daha küçük bir görsel seç.');
 }
 
+// ---------- audio helpers ----------
+const MAX_AUDIO_BYTES = 3 * 1024 * 1024;
+const AUDIO_TYPES = /^audio\/(mpeg|mp3|ogg|wav|x-wav|wave|mp4|x-m4a|aac|webm)$/;
+const AUDIO_ACCEPT = 'audio/mpeg,audio/mp3,audio/ogg,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,audio/webm';
+const fmtSize = (b) => b >= 1048576 ? (b / 1048576).toFixed(1) + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB';
+function dataUrlToBlobUrl(d) {
+  const m = /^data:([^;]+);base64,(.*)$/.exec(d);
+  if (!m) return '';
+  const bin = atob(m[2]); const u8 = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  return URL.createObjectURL(new Blob([u8], { type: m[1] }));
+}
+const dataUrlBytes = (d) => Math.floor((d.length - d.indexOf(',') - 1) * 3 / 4);
+function revokeAudio(q) { if (q.audioUrl) { try { URL.revokeObjectURL(q.audioUrl); } catch (e) {} q.audioUrl = null; } }
+function setupAudio(q) { // fill preview fields for a question that carries an audio data URL
+  if (q.audio) { q.audioUrl = dataUrlToBlobUrl(q.audio); q.audioSize = dataUrlBytes(q.audio); if (!q.audioName) q.audioName = 'Kayıtlı ses'; }
+}
+const CHUNK = 400 * 1024;
+async function uploadAudio(dataUrl) {
+  const total = Math.ceil(dataUrl.length / CHUNK) || 1;
+  const uploadId = Math.random().toString(36).slice(2, 12) + Date.now().toString(36);
+  let res;
+  for (let i = 0; i < total; i++) {
+    res = await new Promise(r => socket.emit('quiz:audioChunk', { uploadId, index: i, total, data: dataUrl.slice(i * CHUNK, (i + 1) * CHUNK) }, r));
+    if (!res || !res.ok) return res || { ok: false, error: 'ses yüklenemedi.' };
+  }
+  return res;
+}
+
 // ---------- editor ----------
 function blankQ() { return { text: '', options: ['', '', '', ''], correct: 0, time: 20, points: 1000 }; }
 function openEditor(q) {
+  if (editing) editing.questions.forEach(revokeAudio);
   editing = q ? JSON.parse(JSON.stringify(q)) : { title: '', questions: [blankQ()] };
-  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; });
+  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; if (x.audio && q) { x.audOrig = i; setupAudio(x); } });
   $('qzTitle').value = editing.title;
   renderEditor();
   show('v-edit');
@@ -109,6 +140,7 @@ function syncEditor() {
     q.time = parseInt(box.querySelector('.tm').value, 10) || 20;
     const pv = box.querySelector('.pt').value.trim();
     q.points = pv === '' ? 1000 : Math.max(0, Math.round(Number(pv)) || 0);
+    const pp = box.querySelector('.pop'); if (pp) q.playOnPlayers = pp.checked;
     box.querySelectorAll('.ot').forEach((inp, j) => q.options[j] = inp.value);
     const r = box.querySelector('input[type=radio]:checked');
     q.correct = r ? Number(r.value) : 0;
@@ -150,6 +182,32 @@ function renderEditor() {
       catch (err) { flash(`Soru ${i + 1}: ${err.message}`); fi.value = ''; }
     };
     box.appendChild(ir);
+    const ar = el('div', 'imgrow');
+    const fa = document.createElement('input'); fa.type = 'file'; fa.accept = AUDIO_ACCEPT; fa.className = 'hidden';
+    const addA = el('button', 'secondary', q.audio ? 'Sesi değiştir' : 'Ses ekle'); addA.type = 'button';
+    addA.onclick = () => fa.click();
+    ar.append(addA, fa);
+    if (q.audio) {
+      const au = document.createElement('audio'); au.controls = true; au.preload = 'metadata'; au.src = q.audioUrl || ''; au.style.maxWidth = '260px';
+      const nm = el('span', 'muted', `${q.audioName || 'Ses'} (${fmtSize(q.audioSize || 0)})`);
+      const rmA = el('button', 'danger', 'Kaldır'); rmA.type = 'button';
+      rmA.onclick = () => { syncEditor(); revokeAudio(q); delete q.audio; delete q.audioNew; delete q.audOrig; delete q.playOnPlayers; renderEditor(); };
+      ar.append(au, nm, rmA);
+    }
+    fa.onchange = async () => {
+      const f = fa.files[0]; if (!f) return;
+      if (!AUDIO_TYPES.test(f.type)) { flash(`Soru ${i + 1}: desteklenmeyen ses türü (MP3, OGG, WAV, M4A, AAC veya WEBM).`); fa.value = ''; return; }
+      if (f.size > MAX_AUDIO_BYTES) { flash(`Soru ${i + 1}: ses dosyası çok büyük (en fazla 3 MB).`); fa.value = ''; return; }
+      try { const d = await readAsDataURL(f); syncEditor(); revokeAudio(q); q.audio = d; q.audioNew = true; q.audioName = f.name; q.audioSize = f.size; q.audioUrl = URL.createObjectURL(f); renderEditor(); flash(''); }
+      catch (err) { flash(`Soru ${i + 1}: ses dosyası okunamadı.`); fa.value = ''; }
+    };
+    box.appendChild(ar);
+    if (q.audio) {
+      const lab = el('label', 'muted'); lab.style.cssText = 'display:flex;align-items:center;gap:6px;margin-top:6px;cursor:pointer';
+      const cb = document.createElement('input'); cb.type = 'checkbox'; cb.className = 'pop'; cb.checked = !!q.playOnPlayers; cb.style.width = 'auto';
+      lab.append(cb, document.createTextNode('Oyuncuların telefonunda da çal'));
+      box.appendChild(lab);
+    }
     q.options.forEach((o, j) => {
       const r = el('div', 'optrow');
       const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'c' + i; radio.value = j; radio.checked = q.correct === j; radio.title = 'Doğru cevap';
@@ -178,24 +236,36 @@ $('saveQuiz').onclick = () => {
     if (!(q.correct in map)) return flash(`Soru ${i + 1}: doğru cevap boş bir seçenek.`);
     const item = { text: q.text.trim(), options: opts, correct: map[q.correct], time: q.time, points: q.points === undefined ? 1000 : q.points };
     if (q.image) item.image = q.image;
+    if (q.audio) { item.audio = q.audio; item.playOnPlayers = !!q.playOnPlayers; }
     clean.questions.push(item);
   }
-  const flat = editing.questions.map(q => ({ image: q.image, imgNew: q.imgNew, orig: q.orig }));
+  const flat = editing.questions.map(q => ({ image: q.image, imgNew: q.imgNew, orig: q.orig, audio: q.audio, audNew: q.audioNew, audOrig: q.audOrig }));
   saveWithImages(clean, flat).then((res) => {
     if (!res.ok) return flash(res.error);
     flash('');
     show('v-list'); loadList();
   });
 };
-// small packets only: upload each new image separately (quiz:image), then save the quiz with references
+// small packets only: upload each new image separately (quiz:image) and audio in chunks (quiz:audioChunk), then save with references
 async function saveWithImages(clean, srcs) {
   for (let i = 0; i < clean.questions.length; i++) {
     const s = srcs[i], item = clean.questions[i];
-    if (!item.image) continue;
-    if (!s.imgNew && s.orig !== undefined) { item.image = 'keep:' + s.orig; continue; }
-    const up = await new Promise(r => socket.emit('quiz:image', item.image, r));
-    if (!up || !up.ok) return { ok: false, error: `Soru ${i + 1}: ` + ((up && up.error) || 'görsel yüklenemedi.') };
-    item.image = 'ref:' + up.ref;
+    if (item.image) {
+      if (!s.imgNew && s.orig !== undefined) item.image = 'keep:' + s.orig;
+      else {
+        const up = await new Promise(r => socket.emit('quiz:image', item.image, r));
+        if (!up || !up.ok) return { ok: false, error: `Soru ${i + 1}: ` + ((up && up.error) || 'görsel yüklenemedi.') };
+        item.image = 'ref:' + up.ref;
+      }
+    }
+    if (item.audio) {
+      if (!s.audNew && s.audOrig !== undefined) item.audio = 'keep:' + s.audOrig;
+      else {
+        const up = await uploadAudio(item.audio);
+        if (!up || !up.ok) return { ok: false, error: `Soru ${i + 1}: ` + ((up && up.error) || 'ses yüklenemedi.') };
+        item.audio = 'ref:' + up.ref;
+      }
+    }
   }
   return new Promise(r => socket.emit('quiz:save', clean, r));
 }
@@ -204,7 +274,7 @@ async function saveWithImages(clean, srcs) {
 function createGame(id) {
   socket.emit('game:create', id, (res) => {
     if (!res.ok) return flash(res.error);
-    phase = 'lobby';
+    phase = 'lobby'; hostKey = res.hostKey || '';
     $('lobbyTitle').textContent = res.title;
     $('pin').textContent = res.pin;
     $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
@@ -230,7 +300,7 @@ socket.on('lobby:update', (d) => {
   renderLobby(d.count);
 });
 $('startBtn').onclick = () => socket.emit('game:start');
-$('cancelGame').onclick = () => { socket.emit('game:end'); phase = 'idle'; show('v-list'); };
+$('cancelGame').onclick = () => { stopHostAudio(); socket.emit('game:end'); phase = 'idle'; show('v-list'); };
 $('nextBtn').onclick = () => socket.emit('game:next');
 $('lbNext').onclick = () => socket.emit('game:next');
 $('again').onclick = () => { phase = 'idle'; show('v-list'); };
@@ -243,6 +313,7 @@ socket.on('question:start', (q) => {
   const hi = $('hqImg');
   if (q.image && q.imageUrl) { hi.src = q.imageUrl; hi.classList.remove('hidden'); }
   else { hi.classList.add('hidden'); hi.removeAttribute('src'); }
+  startHostAudio(q);
   $('answered').textContent = '0';
   $('barsBox').classList.add('hidden');
   const box = $('hqOpts'); box.innerHTML = '';
@@ -259,9 +330,38 @@ socket.on('question:start', (q) => {
   tick(); cdTimer = setInterval(tick, 200);
   show('v-question');
 });
+// ---------- host question audio ----------
+const hAudio = $('hqAudio');
+let hAudioOn = false;
+function syncAudioBtn() { $('aPlay').textContent = hAudio.paused ? '▶' : '⏸'; }
+function stopHostAudio() {
+  hAudioOn = false;
+  try { hAudio.pause(); } catch (e) {}
+  hAudio.removeAttribute('src'); try { hAudio.load(); } catch (e) {}
+  $('audioBar').classList.add('hidden');
+}
+function startHostAudio(q) {
+  stopHostAudio();
+  if (!q.audio || !q.audioUrl) return;
+  hAudioOn = true;
+  hAudio.src = q.audioUrl;
+  $('audioBar').classList.remove('hidden');
+  $('aVol').value = hAudio.volume;
+  syncAudioBtn();
+  const p = hAudio.play();
+  if (p && p.catch) p.catch(() => { syncAudioBtn(); });
+}
+hAudio.addEventListener('play', syncAudioBtn);
+hAudio.addEventListener('pause', syncAudioBtn);
+hAudio.addEventListener('ended', syncAudioBtn);
+$('aPlay').onclick = () => { if (!hAudioOn) return; if (hAudio.paused) hAudio.play().catch(() => {}); else hAudio.pause(); };
+$('aReplay').onclick = () => { if (!hAudioOn) return; hAudio.currentTime = 0; hAudio.play().catch(() => {}); };
+$('aVol').oninput = () => { hAudio.volume = Number($('aVol').value); };
+
 socket.on('question:progress', (p) => { $('answered').textContent = `${p.answered}/${p.total}`; });
 
 socket.on('question:results', (r) => {
+  stopHostAudio();
   phase = 'results';
   clearInterval(cdTimer);
   $('cd').textContent = '';
@@ -283,6 +383,7 @@ socket.on('question:results', (r) => {
 });
 
 socket.on('leaderboard', (d) => {
+  stopHostAudio();
   phase = 'lb';
   const ol = $('lb'); ol.innerHTML = '';
   d.top.forEach(p => { const li = el('li'); li.append(el('span', null, `${p.rank}. ${p.name}`), el('span', null, `${p.score}`)); ol.appendChild(li); });
@@ -291,6 +392,7 @@ socket.on('leaderboard', (d) => {
 });
 
 socket.on('game:final', (d) => {
+  stopHostAudio();
   phase = 'final';
   const pod = $('podium'); pod.innerHTML = '';
   [[1, 'p2'], [0, 'p1'], [2, 'p3']].forEach(([idx, cls]) => {
@@ -304,7 +406,7 @@ socket.on('game:final', (d) => {
   show('v-final');
 });
 
-socket.on('game:ended', () => { phase = 'idle'; clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
+socket.on('game:ended', () => { stopHostAudio(); phase = 'idle'; clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
 socket.on('disconnect', () => flash('Sunucu bağlantısı koptu. Sayfayı yenile.'));
 function pwGet() { try { return sessionStorage.getItem('qn-host-pw') || ''; } catch (e) { return ''; } }
 function pwSet(v) { try { if (v) sessionStorage.setItem('qn-host-pw', v); else sessionStorage.removeItem('qn-host-pw'); } catch (e) {} }

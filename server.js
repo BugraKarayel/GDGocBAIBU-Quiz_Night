@@ -30,7 +30,7 @@ const io = new Server(server, {
 
 app.disable('x-powered-by');
 app.use((req, res, next) => {
-  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -84,6 +84,59 @@ app.get('/img/:pin/:q', (req, res) => {
   res.setHeader('Content-Length', d.buf.length);
   res.end(d.buf);
 });
+const audBuf = new WeakMap(); // question object -> { type, buf }
+const AUD_RE = /^data:audio\/(mpeg|mp3|ogg|wav|x-wav|wave|mp4|x-m4a|aac|webm);base64,([A-Za-z0-9+/]+=*)$/;
+const AUD_TYPE = { mpeg: 'audio/mpeg', mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', 'x-wav': 'audio/wav', wave: 'audio/wav', mp4: 'audio/mp4', 'x-m4a': 'audio/mp4', aac: 'audio/aac', webm: 'audio/webm' };
+function audioMagicOk(buf) {
+  if (buf.length < 12) return false;
+  const a = buf.toString('latin1', 0, 4);
+  if (a === 'RIFF' && buf.toString('latin1', 8, 12) === 'WAVE') return true;
+  if (a === 'OggS') return true;
+  if (buf.toString('latin1', 4, 8) === 'ftyp') return true;
+  if (a.startsWith('ID3')) return true;
+  if (buf[0] === 0xFF && (buf[1] & 0xE0) === 0xE0) return true; // mp3 / adts frame sync
+  if (buf[0] === 0x1A && buf[1] === 0x45 && buf[2] === 0xDF && buf[3] === 0xA3) return true; // webm / matroska
+  return false;
+}
+app.get('/audio/:pin/:q', (req, res) => {
+  if (!hit('aud:' + clientIp(req), 1200, 10000)) return res.status(429).end();
+  const game = games.get(String(req.params.pin));
+  const qi = /^\d{1,3}$/.test(req.params.q) ? parseInt(req.params.q, 10) : -1;
+  if (!game || qi < 0 || qi > game.qIndex) return res.status(404).end();
+  const q = game.quiz.questions[qi];
+  if (!q || !q.audio) return res.status(404).end();
+  if (!q.playOnPlayers) {
+    const k = typeof req.query.k === 'string' ? req.query.k : '';
+    if (k.length !== game.hostKey.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(game.hostKey))) return res.status(403).end();
+  }
+  let d = audBuf.get(q);
+  if (!d) {
+    const m = AUD_RE.exec(q.audio);
+    if (!m) return res.status(404).end();
+    d = { type: AUD_TYPE[m[1]], buf: Buffer.from(m[2], 'base64') };
+    audBuf.set(q, d);
+  }
+  const len = d.buf.length;
+  res.setHeader('Content-Type', d.type);
+  res.setHeader('Accept-Ranges', 'bytes');
+  res.setHeader('Cache-Control', 'private, max-age=3600');
+  const rg = req.headers.range;
+  if (rg) {
+    const m = /^bytes=(\d*)-(\d*)$/.exec(String(rg).trim());
+    let start, end;
+    if (m && (m[1] || m[2])) {
+      if (!m[1]) { start = Math.max(0, len - parseInt(m[2], 10)); end = len - 1; }
+      else { start = parseInt(m[1], 10); end = m[2] ? Math.min(parseInt(m[2], 10), len - 1) : len - 1; }
+    }
+    if (start === undefined || start >= len || start > end) { res.setHeader('Content-Range', 'bytes */' + len); return res.status(416).end(); }
+    res.status(206);
+    res.setHeader('Content-Range', `bytes ${start}-${end}/${len}`);
+    res.setHeader('Content-Length', end - start + 1);
+    return res.end(d.buf.subarray(start, end + 1));
+  }
+  res.setHeader('Content-Length', len);
+  res.end(d.buf);
+});
 app.get('/healthz', (req, res) => res.send('ok'));
 app.get('/api/info', (req, res) => {
   if (!isLocalReq(req)) return res.status(404).end();
@@ -93,7 +146,8 @@ app.get('/api/info', (req, res) => {
 // ---------- Quiz storage ----------
 const IMG_RE = /^data:image\/(png|jpeg|webp|gif);base64,[A-Za-z0-9+/]+=*$/;
 const MAX_IMG_LEN = 1.4 * 1024 * 1024; // data URL chars per image
-const MAX_QUIZ_BYTES = 25 * 1024 * 1024; // total images per quiz
+const MAX_AUD_LEN = 4.2 * 1024 * 1024; // data URL chars per audio (~3 MB binary)
+const MAX_QUIZ_BYTES = 40 * 1024 * 1024; // total media (images + audio) per quiz
 let quizCache = null;
 function loadQuizzes() {
   if (quizCache) return quizCache;
@@ -112,7 +166,7 @@ function saveQuizzes(list) {
   quizCache = list;
 }
 function quizSummary(q) {
-  return { id: q.id, title: q.title, count: q.questions.length, images: q.questions.filter(x => x.image).length };
+  return { id: q.id, title: q.title, count: q.questions.length, images: q.questions.filter(x => x.image).length, audios: q.questions.filter(x => x.audio).length };
 }
 function sanitizeQuiz(q) {
   if (!q || typeof q !== 'object') return null;
@@ -136,6 +190,12 @@ function sanitizeQuiz(q) {
       total += x.image.length;
       if (total > MAX_QUIZ_BYTES) return null;
       item.image = x.image;
+    }
+    if (typeof x.audio === 'string' && x.audio.length <= MAX_AUD_LEN && AUD_RE.test(x.audio)) {
+      total += x.audio.length;
+      if (total > MAX_QUIZ_BYTES) return null;
+      item.audio = x.audio;
+      item.playOnPlayers = x.playOnPlayers === true;
     }
     questions.push(item);
   }
@@ -198,9 +258,15 @@ function imgInfo(game) {
   const q = game.quiz.questions[game.qIndex];
   return q.image ? { image: true, imageUrl: `/img/${game.pin}/${game.qIndex}` } : { image: false };
 }
+function audioInfo(game, forHost) {
+  const q = game.quiz.questions[game.qIndex];
+  if (!q.audio) return { audio: false };
+  if (forHost) return { audio: true, audioUrl: `/audio/${game.pin}/${game.qIndex}?k=${game.hostKey}`, playOnPlayers: !!q.playOnPlayers };
+  return q.playOnPlayers ? { audio: true, audioUrl: `/audio/${game.pin}/${game.qIndex}` } : { audio: false };
+}
 function questionPayloadFor(game, remaining) {
   const q = game.quiz.questions[game.qIndex];
-  return { index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, time: remaining, ...imgInfo(game) };
+  return { index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, time: remaining, ...imgInfo(game), ...audioInfo(game, false) };
 }
 
 function sendQuestion(game) {
@@ -210,7 +276,7 @@ function sendQuestion(game) {
   game.qStart = Date.now();
   for (const p of game.players.values()) { p.last = null; p.lastEnd = null; }
   io.to(game.hostId).emit('question:start', {
-    index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, time: q.time, points: q.points, ...imgInfo(game),
+    index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, time: q.time, points: q.points, ...imgInfo(game), ...audioInfo(game, true),
   });
   io.to(proom(game)).emit('question:start', questionPayloadFor(game, q.time));
   game.timer = setTimeout(() => endQuestion(game), q.time * 1000 + 300);
@@ -324,22 +390,63 @@ io.on('connection', (socket) => {
     cb({ ok: true, ref });
   });
 
+  // host-only: chunked audio upload. Each chunk <= 512 KB of the data URL string; chunks must arrive in order.
+  socket.on('quiz:audioChunk', (p, cb) => {
+    cb = typeof cb === 'function' ? cb : () => {};
+    if (!socket.data.isHost) return cb(DENIED);
+    const bad = (m) => { if (p && typeof p.uploadId === 'string' && socket.data.ups) socket.data.ups.delete(p.uploadId); cb({ ok: false, error: m || 'Geçersiz ses yüklemesi.' }); };
+    if (!p || typeof p !== 'object' || typeof p.uploadId !== 'string' || !/^[\w-]{1,40}$/.test(p.uploadId) || typeof p.data !== 'string') return cb({ ok: false, error: 'Geçersiz ses yüklemesi.' });
+    const index = p.index, total = p.total;
+    if (!Number.isInteger(index) || !Number.isInteger(total) || total < 1 || total > 10 || index < 0 || index >= total) return bad();
+    if (p.data.length > 512 * 1024) return bad('Parça çok büyük.');
+    const ups = socket.data.ups || (socket.data.ups = new Map());
+    let up = ups.get(p.uploadId);
+    if (!up) {
+      if (index !== 0) return bad();
+      if (ups.size >= 3) return bad('Çok fazla eşzamanlı yükleme.');
+      up = { total, next: 0, parts: [], size: 0 };
+      ups.set(p.uploadId, up);
+    }
+    if (up.total !== total || up.next !== index) return bad();
+    up.size += p.data.length;
+    if (up.size > MAX_AUD_LEN) return bad('Ses dosyası çok büyük (en fazla 3 MB).');
+    if (index === 0 && !/^data:audio\/(mpeg|mp3|ogg|wav|x-wav|wave|mp4|x-m4a|aac|webm);base64,/.test(p.data)) return bad('Desteklenmeyen ses türü.');
+    up.parts.push(p.data); up.next++;
+    if (up.next < up.total) return cb({ ok: true, done: false });
+    ups.delete(p.uploadId);
+    const full = up.parts.join('');
+    const m = AUD_RE.exec(full);
+    if (!m || full.length > MAX_AUD_LEN) return cb({ ok: false, error: 'Geçersiz veya çok büyük ses dosyası (en fazla 3 MB).' });
+    if (!audioMagicOk(Buffer.from(m[2].slice(0, 64), 'base64'))) return cb({ ok: false, error: 'Dosya geçerli bir ses dosyası değil.' });
+    const auds = socket.data.auds || (socket.data.auds = new Map());
+    let size = 0; for (const v of auds.values()) size += v.length;
+    if (auds.size >= 30 || size + full.length > MAX_QUIZ_BYTES) return cb({ ok: false, error: 'Çok fazla bekleyen ses dosyası.' });
+    const ref = crypto.randomBytes(8).toString('hex');
+    auds.set(ref, full);
+    cb({ ok: true, done: true, ref });
+  });
+
   socket.on('quiz:save', (quiz, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
     if (!socket.data.isHost) return cb(DENIED);
     // resolve image references: "ref:<id>" (uploaded via quiz:image) or "keep:<index>" (existing image of this quiz)
     if (quiz && Array.isArray(quiz.questions)) {
       const old = typeof quiz.id === 'string' ? loadQuizzes().find(x => x.id === quiz.id) : null;
-      const used = [];
+      const used = [], usedA = [];
       quiz = { ...quiz, questions: quiz.questions.map(x => {
         if (!x || typeof x !== 'object') return x;
         const r = typeof x.image === 'string' && x.image.length < 40 ? x.image : '';
         let image;
         if (r.startsWith('ref:') && socket.data.imgs) { image = socket.data.imgs.get(r.slice(4)); used.push(r.slice(4)); }
         else if (r.startsWith('keep:') && old) { const oq = old.questions[parseInt(r.slice(5), 10)]; image = oq && oq.image; }
-        return { ...x, image };
+        const ra = typeof x.audio === 'string' && x.audio.length < 40 ? x.audio : '';
+        let audio;
+        if (ra.startsWith('ref:') && socket.data.auds) { audio = socket.data.auds.get(ra.slice(4)); usedA.push(ra.slice(4)); }
+        else if (ra.startsWith('keep:') && old) { const oq = old.questions[parseInt(ra.slice(5), 10)]; audio = oq && oq.audio; }
+        return { ...x, image, audio };
       }) };
       for (const u of used) socket.data.imgs.delete(u);
+      if (socket.data.auds) for (const u of usedA) socket.data.auds.delete(u);
     }
     const clean = sanitizeQuiz(quiz);
     if (!clean) return cb({ ok: false, error: 'Geçersiz quiz. Başlık, soru metni, 2-4 seçenek ve doğru cevap gerekli.' });
@@ -371,7 +478,7 @@ io.on('connection', (socket) => {
     for (const g of games.values()) if (g.ip === ip) mine++;
     if (mine >= MAX_GAMES_PER_IP) return cb({ ok: false, error: 'Aynı anda en fazla 3 oyun açabilirsin.' });
     const game = {
-      pin: newPin(), hostId: socket.id, ip, quiz, players: new Map(),
+      pin: newPin(), hostId: socket.id, hostKey: crypto.randomBytes(16).toString('hex'), ip, quiz, players: new Map(),
       state: 'lobby', qIndex: -1, answers: new Map(), qStart: 0, timer: null,
       lobbyT: null, progT: null, pAdd: [], pDel: [],
     };
@@ -379,7 +486,7 @@ io.on('connection', (socket) => {
     socket.data.gamePin = game.pin;
     socket.data.role = 'host';
     socket.join(room(game));
-    cb({ ok: true, pin: game.pin, title: quiz.title, total: quiz.questions.length });
+    cb({ ok: true, pin: game.pin, hostKey: game.hostKey, title: quiz.title, total: quiz.questions.length });
   });
 
   socket.on('game:start', () => {

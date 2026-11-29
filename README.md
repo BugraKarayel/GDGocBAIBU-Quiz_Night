@@ -26,6 +26,10 @@ Windows güvenlik duvarı izin sorarsa "Özel ağlar"a izin ver.
 
 Quiz düzenleyicide her soruya isteğe bağlı görsel eklenebilir ("Görsel ekle", "Kaldır"). Görsel tarayıcıda küçültülür (en uzun kenar 1280 px, JPEG ~%80; GIF'ler olduğu gibi kalır) ve sıkıştırmadan sonra 1 MB'ı aşarsa reddedilir. Görsel `data/quizzes.json` içinde soruyla birlikte (`image`, data URL) saklanır; bir quizdeki toplam görsel boyutu en fazla 25 MB'dır. Görseller oyunculara soket üzerinden gönderilmez; `/img/<PIN>/<soru>` adresinden, yalnızca o oyun için ve sorusu gösterilmiş sorular için sunulur.
 
+## Soru sesleri
+
+Her soruya isteğe bağlı ses eklenebilir ("Ses ekle"; MP3, OGG, WAV, M4A/AAC, WEBM; dosya başına en fazla 3 MB). Ses, soket sınırını aşmamak için parçalar halinde yüklenir ve soruyla birlikte `data/quizzes.json` içinde saklanır; bir quizdeki toplam medya (görsel + ses) en fazla 40 MB olabilir. Varsayılan olarak ses yalnızca host ekranında çalar (salondaki hoparlör); "Oyuncuların telefonunda da çal" işaretlenirse oyuncu ekranlarında da çalınır (mobilde otomatik çalma engellenirse "Sesi çal" düğmesi çıkar). Ses `/audio/<PIN>/<soru>` adresinden (Range destekli) ve yalnızca gösterilmiş sorular için sunulur; oyuncuya kapalı sesler host anahtarı olmadan indirilemez. "İndir"/"Yükle" sesleri de içerir.
+
 **Yedekleme:** Render ücretsiz planında yeniden başlatmada yüklenen quizler (görselleriyle) kaybolabilir. Quiz listesindeki "İndir" düğmesiyle quizi JSON olarak indirip saklayın, gerekirse "Yükle" ile geri yükleyin.
 
 ## Puanlama
