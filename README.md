@@ -45,7 +45,8 @@ Uygulama tek süreçte, bellekte çalışır; ~100 eşzamanlı oyuncu için yete
 1. Projeyi bir GitHub deposuna yükleyin.
 2. Render > New > Web Service > depoyu seçin.
 3. Runtime: Node (Build: `npm install`, Start: `npm start`) veya Docker (Dockerfile otomatik bulunur). Instance type: Free. Health Check Path: `/healthz`.
-4. Yayın adresi `https://<ad>.onrender.com` olur; host `/host` adresini açar, oyuncular ana adresi kullanır. WebSocket desteklenir.
+4. **Host parolası:** serviste Environment sekmesine gidin > Add Environment Variable > Key: `HOST_PASSWORD`, Value: güçlü bir parola > Save (servis yeniden başlar). `render.yaml` ile kurulumda Render parolayı sizden ister (`sync: false`). Parola tanımlı değilse `/host` internetten kullanılamaz.
+5. Yayın adresi `https://<ad>.onrender.com` olur; host `/host` adresini açar, oyuncular ana adresi kullanır. WebSocket desteklenir.
 
 ### Railway
 1. New Project > Deploy from GitHub repo (Dockerfile veya Nixpacks otomatik algılanır).
@@ -54,13 +55,15 @@ Uygulama tek süreçte, bellekte çalışır; ~100 eşzamanlı oyuncu için yete
 ### Notlar
 - Ücretsiz katmanda servis boşta uyur (Render ~15 dk sonra); oyundan önce `/host` sayfasını açıp uyandırın. Uyku/yeniden başlatma aktif oyunları siler.
 - Disk geçici olabilir: ücretsiz katmanda `data/quizzes.json` değişiklikleri yeniden dağıtımda kaybolabilir (kalıcı disk/volume bağlayın veya quizleri depoya commit edin).
-- `/host` sayfasında kimlik doğrulama yoktur; adresi sadece kendiniz kullanın.
-- Oyuncu bağlantısı koparsa (telefon uyuması vb.) aynı PIN ve takma adla tekrar girerek puanını koruyarak devam edebilir; sayfa otomatik olarak da yeniden bağlanmayı dener.
+- `/host` sayfası `HOST_PASSWORD` ortam değişkeniyle korunur (açılışta parola sorar). Değişken tanımlı değilse host yalnızca localhost'tan çalışır ve sunucu uyarı yazar. Hatalı girişler IP başına dakikada 5 ile sınırlıdır.
+- Sınırlar: en fazla 50 quiz, 50 eşzamanlı oyun, IP başına 3 oyun; IP başına eşzamanlı bağlantı sınırı `MAX_CONN_PER_IP` ile ayarlanır (varsayılan 300); oyuncu katılma denemeleri soket başına 10 sn'de 10, IP başına 10 sn'de `JOIN_MAX_PER_IP` (varsayılan 300) ile sınırlıdır (aynı Wi-Fi'deki sınıf tek IP görünür).
+- Oyuncu yeniden bağlanma anahtarı tarayıcıda (sessionStorage) saklanır; aynı takma adı başka biri kullanamaz.
+- Oyuncu bağlantısı koparsa (telefon uyuması vb.) aynı tarayıcıdan aynı PIN ve takma adla tekrar girerek puanını koruyarak devam edebilir; sayfa otomatik olarak da yeniden bağlanmayı dener.
 
 ### Yük testi
 ```
 npm install
 npm start
-node scripts/loadtest.js http://localhost:3000 100
+HOST_PASSWORD=parolaniz node scripts/loadtest.js http://localhost:3000 100
 ```
 100 sahte oyuncu PIN ile katılır, tüm soruları rastgele cevaplar ve özet (başarı, gecikme) yazdırılır.

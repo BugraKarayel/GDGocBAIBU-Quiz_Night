@@ -1,8 +1,12 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
+const tokKey = (pin, name) => 'qn:' + pin + ':' + name.toLocaleLowerCase('tr');
+const getTok = (pin, name) => { try { return sessionStorage.getItem(tokKey(pin, name)) || undefined; } catch (e) { return undefined; } };
+const setTok = (pin, name, t) => { try { sessionStorage.setItem(tokKey(pin, name), t); } catch (e) {} };
+document.querySelectorAll('.reload').forEach(b => b.onclick = () => location.reload());
 const VIEWS = ['v-join', 'v-lobby', 'v-question', 'v-wait', 'v-result', 'v-final', 'v-ended'];
-let joined = false, myPin = null, myName = null, myScore = 0, qTimer = null;
+let myToken = null, joined = false, myPin = null, myName = null, myScore = 0, qTimer = null;
 
 function show(id) {
   VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id));
@@ -20,10 +24,10 @@ function join() {
   if (pin.length !== 6) return $('joinErr').textContent = 'PIN 6 haneli olmalı.';
   if (!name) return $('joinErr').textContent = 'Takma ad yaz.';
   $('joinBtn').disabled = true;
-  socket.emit('player:join', { pin, name }, (res) => {
+  socket.emit('player:join', { pin, name, token: getTok(pin, name) }, (res) => {
     $('joinBtn').disabled = false;
     if (!res.ok) return $('joinErr').textContent = res.error;
-    joined = true; myPin = pin; myName = res.name;
+    joined = true; myPin = pin; myName = res.name; myToken = res.token; if (res.token) setTok(pin, res.name, res.token);
     $('lobbyName').textContent = res.name;
     $('lobbyPin').textContent = pin;
     show('v-lobby');
@@ -116,7 +120,7 @@ socket.on('disconnect', () => {
 // socket.io reconnects automatically; rejoin the same game with the same nickname (score is kept)
 socket.on('connect', () => {
   if (!joined || !myPin) return;
-  socket.emit('player:join', { pin: myPin, name: myName }, (res) => {
+  socket.emit('player:join', { pin: myPin, name: myName, token: myToken }, (res) => {
     $('reconn').classList.add('hidden');
     if (!res.ok) {
       joined = false;

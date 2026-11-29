@@ -9,6 +9,15 @@ const { Server } = require('socket.io');
 const PORT = process.env.PORT || 3000;
 const DATA_FILE = path.join(__dirname, 'data', 'quizzes.json');
 
+const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
+const MAX_CONN_PER_IP = parseInt(process.env.MAX_CONN_PER_IP, 10) || 300;
+// per-IP join cap is high by default: a whole classroom can share one NAT address; per-socket cap is 10/10s
+const JOIN_MAX_PER_IP = parseInt(process.env.JOIN_MAX_PER_IP, 10) || 300;
+const MAX_GAMES = 50, MAX_GAMES_PER_IP = 3, MAX_QUIZZES = 50;
+const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
+const HOST_HASH = HOST_PASSWORD ? sha(HOST_PASSWORD) : null;
+if (!HOST_PASSWORD) console.warn('UYARI: HOST_PASSWORD tanımlı değil; host yalnızca localhost üzerinden erişebilir.');
+
 const app = express();
 app.set('trust proxy', 1);
 const server = http.createServer(app);
@@ -19,10 +28,48 @@ const io = new Server(server, {
   perMessageDeflate: false,
 });
 
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'");
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
+
+// ---------- helpers: client ip, local check, rate limits ----------
+function clientIp(req) {
+  const xff = req.headers && req.headers['x-forwarded-for'];
+  if (xff) return String(xff).split(',')[0].trim();
+  return (req.socket && req.socket.remoteAddress) || 'unknown';
+}
+function isLocalReq(req) {
+  if (req.headers && (req.headers['x-forwarded-for'] || req.headers['forwarded'])) return false;
+  const a = (req.socket && req.socket.remoteAddress) || '';
+  return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
+}
+const buckets = new Map(); // key -> timestamps
+function hit(key, max, windowMs, peekOnly) {
+  const now = Date.now();
+  const arr = (buckets.get(key) || []).filter(t => now - t < windowMs);
+  const ok = arr.length < max;
+  if (!peekOnly) arr.push(now);
+  buckets.set(key, arr);
+  return ok;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, arr] of buckets) { if (!arr.length || now - arr[arr.length - 1] > 120000) buckets.delete(k); }
+}, 60000).unref();
+const connPerIp = new Map();
+
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
 app.get('/healthz', (req, res) => res.send('ok'));
-app.get('/api/info', (req, res) => res.json({ ips: lanIps(), port: PORT }));
+app.get('/api/info', (req, res) => {
+  if (!isLocalReq(req)) return res.status(404).end();
+  res.json({ ips: lanIps(), port: PORT });
+});
 
 // ---------- Quiz storage ----------
 function loadQuizzes() {
@@ -171,22 +218,58 @@ function finish(game) {
 }
 
 // ---------- Sockets ----------
+io.use((socket, next) => {
+  const ip = clientIp(socket.request);
+  const n = connPerIp.get(ip) || 0;
+  if (n >= MAX_CONN_PER_IP) return next(new Error('too many connections'));
+  connPerIp.set(ip, n + 1);
+  socket.data.ip = ip;
+  next();
+});
+
 io.on('connection', (socket) => {
+  const ip = socket.data.ip;
+  socket.data.isHost = !HOST_HASH && isLocalReq(socket.request);
+  socket.on('disconnect', () => {
+    const n = (connPerIp.get(ip) || 1) - 1;
+    if (n <= 0) connPerIp.delete(ip); else connPerIp.set(ip, n);
+  });
+
+  // ----- host auth -----
+  socket.on('host:auth', (pw, cb) => {
+    cb = typeof cb === 'function' ? cb : () => {};
+    if (socket.data.isHost) return cb({ ok: true });
+    if (!HOST_HASH) return cb({ ok: false, error: 'Host erişimi yalnızca localhost üzerinden açıktır (HOST_PASSWORD tanımlı değil).' });
+    if (!hit('authfail:' + ip, 5, 60000, true)) return cb({ ok: false, error: 'Çok fazla hatalı deneme. Bir dakika sonra tekrar dene.' });
+    if (typeof pw === 'string' && pw.length <= 200 && crypto.timingSafeEqual(sha(pw), HOST_HASH)) {
+      socket.data.isHost = true;
+      return cb({ ok: true });
+    }
+    hit('authfail:' + ip, 5, 60000);
+    cb({ ok: false, error: 'Parola yanlış.' });
+  });
+  const DENIED = { ok: false, error: 'Yetkisiz.' };
   // ----- host: quiz management -----
-  socket.on('quiz:list', (_, cb) => typeof cb === 'function' && cb(loadQuizzes()));
+  socket.on('quiz:list', (_, cb) => {
+    if (typeof cb !== 'function') return;
+    cb(socket.data.isHost ? loadQuizzes() : []);
+  });
 
   socket.on('quiz:save', (quiz, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
+    if (!socket.data.isHost) return cb(DENIED);
     const clean = sanitizeQuiz(quiz);
     if (!clean) return cb({ ok: false, error: 'Geçersiz quiz. Başlık, soru metni, 2-4 seçenek ve doğru cevap gerekli.' });
     const list = loadQuizzes();
     const i = list.findIndex(x => x.id === clean.id);
+    if (i < 0 && list.length >= MAX_QUIZZES) return cb({ ok: false, error: `En fazla ${MAX_QUIZZES} quiz kaydedilebilir.` });
     if (i >= 0) list[i] = clean; else list.push(clean);
     try { saveQuizzes(list); } catch (e) { return cb({ ok: false, error: 'Dosyaya yazılamadı.' }); }
     cb({ ok: true, quiz: clean });
   });
 
   socket.on('quiz:delete', (id, cb) => {
+    if (!socket.data.isHost) return typeof cb === 'function' && cb(DENIED);
     const list = loadQuizzes().filter(x => x.id !== id);
     try { saveQuizzes(list); } catch (e) { return typeof cb === 'function' && cb({ ok: false }); }
     typeof cb === 'function' && cb({ ok: true });
@@ -195,12 +278,17 @@ io.on('connection', (socket) => {
   // ----- host: game control -----
   socket.on('game:create', (quizId, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
+    if (!socket.data.isHost) return cb(DENIED);
     const quiz = loadQuizzes().find(q => q.id === quizId);
     if (!quiz) return cb({ ok: false, error: 'Quiz bulunamadı.' });
     const old = games.get(socket.data.gamePin);
     if (old && old.hostId === socket.id) endGame(old, 'host-restart');
+    if (games.size >= MAX_GAMES) return cb({ ok: false, error: 'Sunucuda çok fazla aktif oyun var, sonra tekrar dene.' });
+    let mine = 0;
+    for (const g of games.values()) if (g.ip === ip) mine++;
+    if (mine >= MAX_GAMES_PER_IP) return cb({ ok: false, error: 'Aynı anda en fazla 3 oyun açabilirsin.' });
     const game = {
-      pin: newPin(), hostId: socket.id, quiz, players: new Map(),
+      pin: newPin(), hostId: socket.id, ip, quiz, players: new Map(),
       state: 'lobby', qIndex: -1, answers: new Map(), qStart: 0, timer: null,
       lobbyT: null, progT: null, pAdd: [], pDel: [],
     };
@@ -212,6 +300,7 @@ io.on('connection', (socket) => {
   });
 
   socket.on('game:start', () => {
+    if (!socket.data.isHost) return;
     const game = games.get(socket.data.gamePin);
     if (!game || game.hostId !== socket.id || game.state !== 'lobby') return;
     if (game.players.size === 0) return socket.emit('error:msg', 'Başlamak için en az bir oyuncu gerekli.');
@@ -221,6 +310,7 @@ io.on('connection', (socket) => {
 
   // "next": question -> results -> leaderboard -> next question / final
   socket.on('game:next', () => {
+    if (!socket.data.isHost) return;
     const game = games.get(socket.data.gamePin);
     if (!game || game.hostId !== socket.id) return;
     if (game.state === 'question') endQuestion(game);
@@ -232,11 +322,13 @@ io.on('connection', (socket) => {
   });
 
   socket.on('game:end', () => {
+    if (!socket.data.isHost) return;
     const game = games.get(socket.data.gamePin);
     if (game && game.hostId === socket.id) endGame(game, 'host-ended');
   });
 
   socket.on('player:kick', (name) => {
+    if (!socket.data.isHost) return;
     const game = games.get(socket.data.gamePin);
     if (!game || game.hostId !== socket.id || game.state !== 'lobby') return;
     const p = game.players.get(keyOf(String(name)));
@@ -251,6 +343,8 @@ io.on('connection', (socket) => {
   // ----- player -----
   socket.on('player:join', (data, cb) => {
     cb = typeof cb === 'function' ? cb : () => {};
+    if (!hit('join:' + ip, JOIN_MAX_PER_IP, 10000) || !hit('joins:' + socket.id, 10, 10000))
+      return cb({ ok: false, error: 'Çok fazla deneme. Biraz bekleyip tekrar dene.' });
     const pin = String((data && data.pin) || '').trim();
     const name = String((data && data.name) || '').trim().replace(/\s+/g, ' ').slice(0, 16);
     const game = games.get(pin);
@@ -262,20 +356,21 @@ io.on('connection', (socket) => {
 
     if (p) {
       // reconnect: same nickname, only if the previous socket is gone
-      const taken = p.connected && p.sid !== socket.id && io.sockets.sockets.has(p.sid);
-      if (taken) return cb({ ok: false, error: 'Bu takma ad zaten kullanılıyor.' });
+      const tok = data && typeof data.token === 'string' ? data.token : '';
+      const okTok = tok.length === p.token.length && crypto.timingSafeEqual(Buffer.from(tok), Buffer.from(p.token));
+      if (!okTok) return cb({ ok: false, error: 'Bu takma ad zaten kullanılıyor.' });
       p.sid = socket.id; p.connected = true;
     } else {
       if (game.state !== 'lobby') return cb({ ok: false, error: 'Oyun zaten başladı.' });
       if (game.players.size >= 200) return cb({ ok: false, error: 'Oyun dolu.' });
-      p = { key, name, sid: socket.id, connected: true, score: 0, streak: 0, last: null, lastEnd: null };
+      p = { key, name, token: crypto.randomBytes(24).toString('hex'), sid: socket.id, connected: true, score: 0, streak: 0, last: null, lastEnd: null };
       game.players.set(key, p);
       queueLobby(game, name, null);
     }
     socket.data.gamePin = pin; socket.data.playerKey = key; socket.data.role = 'player';
     socket.join(room(game)); socket.join(proom(game));
     const rejoined = game.state !== 'lobby';
-    cb({ ok: true, name: p.name, rejoined, score: p.score });
+    cb({ ok: true, name: p.name, token: p.token, rejoined, score: p.score });
     if (rejoined) resync(game, p, socket);
   });
 

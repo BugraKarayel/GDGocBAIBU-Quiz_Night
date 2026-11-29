@@ -1,3 +1,4 @@
+// Host parolası için HOST_PASSWORD ortam değişkenini ayarlayın (localhost'ta parolasız sunucuda gerekmez).
 // Kullanım: node scripts/loadtest.js [sunucuUrl] [oyuncuSayisi]
 // Bir oyun oluşturur, N sahte oyuncuyu katar, tüm soruları rastgele cevaplatır.
 const { io } = require('socket.io-client');
@@ -10,6 +11,8 @@ const emit = (s, ev, d) => new Promise(r => s.emit(ev, d, r));
   const t0 = Date.now();
   const host = io(URL, { transports: ['websocket'] });
   await new Promise(r => host.on('connect', r));
+  const auth = await emit(host, 'host:auth', process.env.HOST_PASSWORD || '');
+  if (!auth.ok) { console.log('Host doğrulanamadı:', auth.error); process.exit(1); }
   const quizzes = await emit(host, 'quiz:list', null);
   const game = await emit(host, 'game:create', quizzes[0].id);
   console.log('PIN:', game.pin, '| quiz:', game.title);

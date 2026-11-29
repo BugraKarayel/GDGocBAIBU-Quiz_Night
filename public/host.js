@@ -2,9 +2,9 @@ const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
 const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-question', 'v-lb', 'v-final'];
-let quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
+let authed = false, quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
 
-function show(id) { VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id)); }
+function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); }
 function flash(msg) { $('err').textContent = msg || ''; if (msg) setTimeout(() => { if ($('err').textContent === msg) $('err').textContent = ''; }, 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -15,7 +15,7 @@ fetch('/api/info').then(r => r.json()).then(i => {
 
 // ---------- quiz list ----------
 function loadList() {
-  socket.emit('quiz:list', null, (list) => { quizzes = list; renderList(); });
+  socket.emit('quiz:list', null, (list) => { quizzes = list || []; renderList(); });
 }
 function renderList() {
   const box = $('quizzes');
@@ -217,5 +217,21 @@ socket.on('game:final', (d) => {
 
 socket.on('game:ended', () => { phase = 'idle'; clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
 socket.on('disconnect', () => flash('Sunucu bağlantısı koptu. Sayfayı yenile.'));
-socket.on('connect', () => { flash(''); if (phase === 'idle') loadList(); });
-loadList();
+function pwGet() { try { return sessionStorage.getItem('qn-host-pw') || ''; } catch (e) { return ''; } }
+function pwSet(v) { try { if (v) sessionStorage.setItem('qn-host-pw', v); else sessionStorage.removeItem('qn-host-pw'); } catch (e) {} }
+function authenticate(pw, manual) {
+  socket.emit('host:auth', pw, (res) => {
+    if (res && res.ok) {
+      authed = true; pwSet(pw); flash('');
+      if (phase === 'idle') { show('v-list'); loadList(); }
+    } else {
+      authed = false; pwSet('');
+      if (phase === 'idle') show('v-auth');
+      if (manual || (res && res.error && pw)) flash(res && res.error || 'Giriş başarısız.');
+      else if (res && res.error && !pw && !/Parola yanlış/.test(res.error)) flash(res.error);
+    }
+  });
+}
+$('authBtn').onclick = () => authenticate($('hostPw').value, true);
+$('hostPw').addEventListener('keydown', e => { if (e.key === 'Enter') authenticate($('hostPw').value, true); });
+socket.on('connect', () => { flash(''); authenticate(pwGet(), false); });

@@ -11,8 +11,16 @@
   <div class="logo">✦ QUIZ NIGHT · HOST</div>
   <div id="err" class="error center"></div>
 
+  <!-- auth -->
+  <div id="v-auth" class="card hidden">
+    <h2>Host Girişi</h2>
+    <label class="muted">Host parolası</label>
+    <input id="hostPw" type="password" maxlength="200" autocomplete="current-password" placeholder="Parola">
+    <div class="row" style="margin-top:12px"><button id="authBtn">Giriş</button></div>
+  </div>
+
   <!-- quiz list -->
-  <div id="v-list" class="card">
+  <div id="v-list" class="card hidden">
     <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><button id="newQuiz">+ Yeni Quiz</button></div>
     <div id="quizzes"></div>
   </div>

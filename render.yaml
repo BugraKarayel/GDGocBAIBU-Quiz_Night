@@ -7,3 +7,6 @@ services:
     startCommand: npm start
     healthCheckPath: /healthz
     numInstances: 1
+    envVars:
+      - key: HOST_PASSWORD
+        sync: false
