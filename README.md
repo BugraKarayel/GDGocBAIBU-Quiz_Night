@@ -20,7 +20,22 @@ Windows güvenlik duvarı izin sorarsa "Özel ağlar"a izin ver.
 
 1. `/host` sayfasında bir quiz seç (örnek quiz hazır) veya yenisini oluştur; quizler `data/quizzes.json` dosyasına kaydedilir.
 2. "Oyunu Başlat" ile 6 haneli PIN oluşur. Oyuncular PIN ve takma adla katılır (aynı ad iki kez kullanılamaz).
-3. Host "Başlat"a basar; sorular sırayla gelir, süre bitince (veya herkes cevaplayınca) dağılım gösterilir, sonra sıralama, en sonda podyum.
+3. Host "Başlat"a basar; sorular sırayla gelir, her adım hostun tıklamasıyla ilerler (ayrıntı için "Etkinlik modu"); en sonda podyum gelir.
+
+## Etkinlik modu
+
+Canlı etkinlikler için akış tamamen host kontrolündedir; hiçbir adım kendiliğinden ilerlemez.
+
+- **Akış:** soru açılır -> süre biter (veya host "Süreyi bitir"e basar) -> cevaplar kilitlenir, host ekranında "Süre doldu" ve cevap sayısı görünür -> host "Cevabı göster" -> "Sıralama" -> "Sonraki soru". Herkes cevap verse bile soru açık kalır. Oyunculara doğru/yanlış bilgisi ancak "Cevabı göster"den sonra gider.
+- **Süre kontrolü:** "⏸ Süreyi durdur / ▶ Devam" (süre sunucuda dondurulur, oyuncu ekranları da durur; durmuşken cevap verilebilir), "+10 sn" ve "Süreyi bitir". Hız puanı yalnızca etkin (durmamış) süreye göre hesaplanır.
+- **Kısayollar (host):** Boşluk veya → = sonraki adım, P = duraklat/devam, H = ipucu göster.
+- **Lobi seçeneği:** "Sıralamayı her sorudan sonra göster" (varsayılan açık). Kapalıysa "Cevabı göster"den sonra doğrudan "Sonraki soru" gelir; sıralama "Sıralama" düğmesiyle yine açılabilir.
+- **Bölümler:** soruya `section` (editörde "Bölüm") yazılırsa, bölüm bir önceki sorudan farklıysa önce tam ekran bölüm kartı çıkar (oyuncular "Yeni bölüm: X" görür); host tıklayınca soru başlar. Bölümü boş bırakılan soru önceki bölümden sayılır.
+- **İpucu:** `hint` alanı dolu sorularda host "💡 İpucu göster" ile ipucunu host ekranına ve oyunculara yayınlar.
+- **Büyük metin/emoji:** `display` (en fazla 60 karakter) host ekranında ve telefonlarda çok büyük, ortalanmış gösterilir. Telefonlarda soru metni yoktur; `display` bulmacanın kendisi olduğu için gösterilir. Telefonda cevap düğmelerinde seçenek metni de yazar.
+- **Hızlı Düşün (ezber):** `memorizeSeconds` (0-60) > 0 ve soruda görsel varsa görsel o süre boyunca host ve telefonlarda tam boy gösterilir (cevap kapalı), sonra gizlenir; seçenekler ve süre başlar. Devam eden sorular görselsiz olabilir. Host "Ezberi geç" ile erkenden bitirebilir.
+- **Cevap görseli:** `revealImage` ("Cevap görseli" yükleme) yalnızca host "Cevabı göster"e bastıktan sonra `/img/<PIN>/<soru>?reveal=1` adresinden sunulur ve sonuç ekranında gösterilir.
+- **Örnek:** "Etkinlik – Quiz Night" quizi (31 soru; Klasik, En Yakın Tahmin, Emoji, Marka-Logo, Görsel Bütünlük, Hızlı Düşün, Sesli Soru bölümleri) hazır gelir. "Sesli Soru" bölümündeki soru yer tutucudur; düzenleyiciden ses ve seçenekleri ekleyin.
 
 ## Soru görselleri
 
@@ -76,7 +91,7 @@ npm install
 npm start
 HOST_PASSWORD=parolaniz node scripts/loadtest.js http://localhost:3000 100
 ```
-100 sahte oyuncu PIN ile katılır, tüm soruları rastgele cevaplar ve özet (başarı, gecikme) yazdırılır.
+Sahte oyuncular PIN ile katılır, tüm soruları rastgele cevaplar; script host gibi davranıp her adımda (bölüm kartı, süreyi bitir, cevabı göster, sıralama, sonraki) ilerletir ve özet (başarı, gecikme) yazdırır. Belirli bir quiz için `QUIZ="Etkinlik"` ortam değişkeni kullanılabilir.
 
 ### Kapasite ayarları
 Büyük etkinlikler (300+ oyuncu) için ortam değişkenleri:

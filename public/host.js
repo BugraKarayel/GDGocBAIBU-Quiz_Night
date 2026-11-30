@@ -1,8 +1,8 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
-const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-question', 'v-lb', 'v-final'];
-let hostKey = '', gamePin = '', curQ = -1;
+const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-section', 'v-question', 'v-lb', 'v-final'];
+let hostKey = '', gamePin = '';
 const GAME_KEY = 'qn-host-game';
 function gameSave() { try { if (gamePin) sessionStorage.setItem(GAME_KEY, JSON.stringify({ pin: gamePin, hostKey })); else sessionStorage.removeItem(GAME_KEY); } catch (e) {} }
 function gameLoad() { try { return JSON.parse(sessionStorage.getItem(GAME_KEY) || 'null'); } catch (e) { return null; } }
@@ -65,7 +65,7 @@ $('importFile').onchange = async (e) => {
   let ok = 0, fail = '';
   for (const q of arr) {
     const qs = Array.isArray(q.questions) ? q.questions.map(x => (x && typeof x === 'object') ? { ...x } : x) : null;
-    const srcs = qs ? qs.map(x => ({ imgNew: true, audNew: true })) : [];
+    const srcs = qs ? qs.map(x => ({ imgNew: true, audNew: true, revNew: true })) : [];
     const res = qs ? await saveWithImages({ ...q, questions: qs }, srcs) : { ok: false, error: 'Geçersiz quiz.' };
     if (res && res.ok) ok++; else fail = (res && res.error) || 'Kaydedilemedi.';
   }
@@ -130,7 +130,7 @@ function blankQ() { return { text: '', options: ['', '', '', ''], correct: 0, ti
 function openEditor(q) {
   if (editing) editing.questions.forEach(revokeAudio);
   editing = q ? JSON.parse(JSON.stringify(q)) : { title: '', questions: [blankQ()] };
-  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; if (x.audio && q) { x.audOrig = i; setupAudio(x); } });
+  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; if (x.revealImage && q) x.revOrig = i; if (x.audio && q) { x.audOrig = i; setupAudio(x); } });
   $('qzTitle').value = editing.title;
   renderEditor();
   show('v-edit');
@@ -143,6 +143,10 @@ function syncEditor() {
     q.time = parseInt(box.querySelector('.tm').value, 10) || 20;
     const pv = box.querySelector('.pt').value.trim();
     q.points = pv === '' ? 1000 : Math.max(0, Math.round(Number(pv)) || 0);
+    q.section = box.querySelector('.sec').value;
+    q.display = box.querySelector('.disp').value;
+    q.hint = box.querySelector('.hnt').value;
+    q.memorizeSeconds = Math.min(60, Math.max(0, parseInt(box.querySelector('.mem').value, 10) || 0));
     const pp = box.querySelector('.pop'); if (pp) q.playOnPlayers = pp.checked;
     box.querySelectorAll('.ot').forEach((inp, j) => q.options[j] = inp.value);
     const r = box.querySelector('input[type=radio]:checked');
@@ -168,6 +172,13 @@ function renderEditor() {
     box.appendChild(head);
     const qt = el('input', 'qt'); qt.placeholder = 'Soru metni'; qt.maxLength = 200; qt.value = q.text; qt.style.marginTop = '8px';
     box.appendChild(qt);
+    const meta = el('div', 'metagrid');
+    const mk = (cls, label, ph, val, max) => { const w = el('label', 'metaf'); w.appendChild(el('span', 'muted', label)); const inp = el('input', cls); inp.maxLength = max; inp.placeholder = ph; inp.value = val || ''; w.appendChild(inp); meta.appendChild(w); return inp; };
+    mk('sec', 'Bölüm', 'Boş bırakılırsa önceki bölüm sürer', q.section, 60);
+    mk('disp', 'Ekranda büyük göster (emoji/metin)', '🦶🛏️📏', q.display, 60);
+    mk('hnt', 'İpucu', 'İsteğe bağlı', q.hint, 200);
+    const mem = mk('mem', 'Ezberleme süresi (sn, görselli soru)', '0', q.memorizeSeconds || 0, 2); mem.type = 'number'; mem.min = 0; mem.max = 60; mem.removeAttribute('maxlength');
+    box.appendChild(meta);
     const ir = el('div', 'imgrow');
     const fi = document.createElement('input'); fi.type = 'file'; fi.accept = 'image/png,image/jpeg,image/webp,image/gif'; fi.className = 'hidden';
     const add = el('button', 'secondary', q.image ? 'Görseli değiştir' : 'Görsel ekle'); add.type = 'button';
@@ -185,6 +196,23 @@ function renderEditor() {
       catch (err) { flash(`Soru ${i + 1}: ${err.message}`); fi.value = ''; }
     };
     box.appendChild(ir);
+    const rr = el('div', 'imgrow');
+    const fr = document.createElement('input'); fr.type = 'file'; fr.accept = 'image/png,image/jpeg,image/webp,image/gif'; fr.className = 'hidden';
+    const addR = el('button', 'secondary', q.revealImage ? 'Cevap görselini değiştir' : 'Cevap görseli ekle'); addR.type = 'button';
+    addR.onclick = () => fr.click();
+    rr.append(addR, fr);
+    if (q.revealImage) {
+      const th = el('img', 'thumb'); th.src = q.revealImage; th.alt = 'Cevap görseli önizleme';
+      const rm = el('button', 'danger', 'Kaldır'); rm.type = 'button';
+      rm.onclick = () => { syncEditor(); delete q.revealImage; delete q.revNew; delete q.revOrig; renderEditor(); };
+      rr.append(th, rm);
+    }
+    fr.onchange = async () => {
+      const f = fr.files[0]; if (!f) return;
+      try { const d = await processImage(f); syncEditor(); q.revealImage = d; q.revNew = true; renderEditor(); flash(''); }
+      catch (err) { flash('Soru ' + (i + 1) + ': ' + err.message); fr.value = ''; }
+    };
+    box.appendChild(rr);
     const ar = el('div', 'imgrow');
     const fa = document.createElement('input'); fa.type = 'file'; fa.accept = AUDIO_ACCEPT; fa.className = 'hidden';
     const addA = el('button', 'secondary', q.audio ? 'Sesi değiştir' : 'Ses ekle'); addA.type = 'button';
@@ -239,10 +267,15 @@ $('saveQuiz').onclick = () => {
     if (!(q.correct in map)) return flash(`Soru ${i + 1}: doğru cevap boş bir seçenek.`);
     const item = { text: q.text.trim(), options: opts, correct: map[q.correct], time: q.time, points: q.points === undefined ? 1000 : q.points };
     if (q.image) item.image = q.image;
+    if (q.revealImage) item.revealImage = q.revealImage;
+    if (q.section && q.section.trim()) item.section = q.section.trim();
+    if (q.display && q.display.trim()) item.display = q.display.trim();
+    if (q.hint && q.hint.trim()) item.hint = q.hint.trim();
+    if (q.memorizeSeconds > 0) item.memorizeSeconds = q.memorizeSeconds;
     if (q.audio) { item.audio = q.audio; item.playOnPlayers = !!q.playOnPlayers; }
     clean.questions.push(item);
   }
-  const flat = editing.questions.map(q => ({ image: q.image, imgNew: q.imgNew, orig: q.orig, audio: q.audio, audNew: q.audioNew, audOrig: q.audOrig }));
+  const flat = editing.questions.map(q => ({ revNew: q.revNew, revOrig: q.revOrig, image: q.image, imgNew: q.imgNew, orig: q.orig, audio: q.audio, audNew: q.audioNew, audOrig: q.audOrig }));
   saveWithImages(clean, flat).then((res) => {
     if (!res.ok) return flash(res.error);
     flash('');
@@ -261,6 +294,14 @@ async function saveWithImages(clean, srcs) {
         item.image = 'ref:' + up.ref;
       }
     }
+    if (item.revealImage) {
+      if (!s.revNew && s.revOrig !== undefined) item.revealImage = 'keep:' + s.revOrig;
+      else {
+        const up = await new Promise(r => socket.emit('quiz:image', item.revealImage, r));
+        if (!up || !up.ok) return { ok: false, error: `Soru ${i + 1}: ` + ((up && up.error) || 'cevap görseli yüklenemedi.') };
+        item.revealImage = 'ref:' + up.ref;
+      }
+    }
     if (item.audio) {
       if (!s.audNew && s.audOrig !== undefined) item.audio = 'keep:' + s.audOrig;
       else {
@@ -274,13 +315,16 @@ async function saveWithImages(clean, srcs) {
 }
 
 // ---------- game ----------
+let showLb = true, hasHint = false, hs = { end: 0, left: 0, paused: false };
+const STEPS = ['section', 'memorize', 'question', 'locked', 'results', 'lb'];
 function createGame(id) {
   socket.emit('game:create', id, (res) => {
     if (!res.ok) return flash(res.error);
-    phase = 'lobby'; hostKey = res.hostKey || ''; gamePin = res.pin; curQ = -1; gameSave();
+    phase = 'lobby'; hostKey = res.hostKey || ''; gamePin = res.pin; gameSave();
     $('lobbyTitle').textContent = res.title;
     $('pin').textContent = res.pin;
     $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
+    $('optLb').checked = true; showLb = true;
     lobbyNames.clear(); renderLobby(0);
     $('startBtn').disabled = true;
     show('v-lobby');
@@ -302,29 +346,64 @@ socket.on('lobby:update', (d) => {
   d.added.forEach(n => lobbyNames.add(n));
   renderLobby(d.count);
 });
-$('startBtn').onclick = () => socket.emit('game:start');
+$('optLb').onchange = () => { showLb = $('optLb').checked; socket.emit('game:settings', { showLb }); };
+$('startBtn').onclick = () => { showLb = $('optLb').checked; socket.emit('game:settings', { showLb }); socket.emit('game:start'); };
 $('cancelGame').onclick = () => { stopHostAudio(); socket.emit('game:end'); phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
-// send the screen we are on, so a doubled/stale click cannot skip a step; also lock the button briefly
-function next(btn) {
-  if (btn.disabled) return;
-  btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1000);
-  socket.emit('game:next', { from: phase, q: curQ });
-}
-$('nextBtn').onclick = () => next($('nextBtn'));
-$('lbNext').onclick = () => next($('lbNext'));
+const nextStep = () => socket.emit('game:next', { from: phase }); // phase tells the server which screen we saw
+$('nextBtn').onclick = () => { nextStep(); $('nextBtn').blur(); };
+$('lbNext').onclick = nextStep;
+$('secStart').onclick = nextStep;
+$('lbBtn').onclick = () => { socket.emit('game:leaderboard'); $('lbBtn').blur(); };
+$('pauseBtn').onclick = () => { socket.emit('game:pause'); $('pauseBtn').blur(); };
+$('plusBtn').onclick = () => { socket.emit('game:addTime'); $('plusBtn').blur(); };
+$('hintBtn').onclick = () => { socket.emit('game:hint'); $('hintBtn').blur(); };
 $('again').onclick = () => { phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
 socket.on('error:msg', flash);
 
-socket.on('question:start', (q) => {
-  phase = 'question'; curQ = q.index;
-  $('hqNum').textContent = `Soru ${q.index + 1}/${q.total}`;
+// keyboard: Space / Right arrow = next step, P = pause, H = hint
+document.addEventListener('keydown', (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey || !authed || !STEPS.includes(phase)) return;
+  const t = e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)) return;
+  const k = e.key;
+  if (k === ' ' || k === 'ArrowRight') { e.preventDefault(); if (!e.repeat) nextStep(); }
+  else if (k === 'p' || k === 'P') { if (phase === 'question' && !e.repeat) socket.emit('game:pause'); }
+  else if (k === 'h' || k === 'H') { if (phase === 'question' && hasHint && !e.repeat) socket.emit('game:hint'); }
+});
+document.addEventListener('keyup', (e) => { if (e.key === ' ' && STEPS.includes(phase) && !(e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName))) e.preventDefault(); });
+
+function updateNext(last) {
+  const b = $('nextBtn');
+  if (phase === 'memorize') b.textContent = 'Ezberi geç';
+  else if (phase === 'question') b.textContent = 'Süreyi bitir';
+  else if (phase === 'locked') b.textContent = 'Cevabı göster';
+  else if (phase === 'results') b.textContent = showLb ? 'Sıralama' : (last ? 'Podyumu göster' : 'Sonraki soru');
+  $('lbBtn').classList.toggle('hidden', !(phase === 'results' && !showLb));
+}
+let lastQ = false;
+
+// host clock: counts down the question time; frozen while paused
+function renderPause() {
+  $('pauseBtn').textContent = hs.paused ? '▶ Devam' : '⏸ Süreyi durdur';
+  $('cd').classList.toggle('paused', hs.paused);
+}
+function startTick() {
+  clearInterval(cdTimer);
+  const tick = () => {
+    const ms = hs.paused ? hs.left : hs.end - Date.now();
+    $('cd').textContent = Math.max(0, Math.ceil(ms / 1000));
+    if (!hs.paused && ms <= 0) clearInterval(cdTimer);
+  };
+  tick(); cdTimer = setInterval(tick, 200);
+}
+function setClock(ms, paused) { hs = { end: Date.now() + ms, left: ms, paused: !!paused }; renderPause(); startTick(); }
+function setStatus(txt) { const s = $('hqStatus'); s.textContent = txt || ''; s.classList.toggle('hidden', !txt); }
+
+// fills in question text/options and starts the clock (question is now open for answers)
+function applyOpen(q) {
+  phase = 'question';
   $('hqText').textContent = q.text;
-  const hi = $('hqImg');
-  if (q.image && q.imageUrl) { hi.src = q.imageUrl; hi.classList.remove('hidden'); }
-  else { hi.classList.add('hidden'); hi.removeAttribute('src'); }
-  startHostAudio(q);
-  $('answered').textContent = '0';
-  $('barsBox').classList.add('hidden');
+  $('hqText').classList.remove('hidden');
   const box = $('hqOpts'); box.innerHTML = '';
   q.options.forEach((o, i) => {
     const d = el('div', 'hopt opt' + i);
@@ -332,12 +411,57 @@ socket.on('question:start', (q) => {
     box.appendChild(d);
   });
   box.classList.remove('hidden');
-  $('nextBtn').textContent = 'Soruyu Bitir';
-  const end = Date.now() + q.time * 1000;
-  clearInterval(cdTimer);
-  const tick = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); $('cd').textContent = s; if (s <= 0) clearInterval(cdTimer); };
-  tick(); cdTimer = setInterval(tick, 200);
+  setStatus('');
+  $('qCtrl').classList.remove('hidden');
+  setClock(q.remainingMs, q.paused);
+  updateNext();
+}
+
+socket.on('question:start', (q) => {
+  $('hqNum').textContent = `Soru ${q.index + 1}/${q.total}` + (q.section ? ` · ${q.section}` : '');
+  const hd = $('hqDisplay');
+  if (q.display) { hd.textContent = q.display; hd.classList.remove('hidden'); } else { hd.textContent = ''; hd.classList.add('hidden'); }
+  hasHint = !!q.hasHint;
+  $('hqHint').classList.add('hidden'); $('hqHint').textContent = '';
+  $('hintBtn').classList.toggle('hidden', !hasHint);
+  $('hintBtn').textContent = '💡 İpucu göster';
+  const hi = $('hqImg');
+  if (q.image && q.imageUrl) { hi.src = q.imageUrl; hi.classList.remove('hidden'); }
+  else { hi.classList.add('hidden'); hi.removeAttribute('src'); }
+  $('hqReveal').classList.add('hidden'); $('hqReveal').removeAttribute('src');
+  startHostAudio(q);
+  $('answered').textContent = '0';
+  $('barsBox').classList.add('hidden');
+  lastQ = q.index === q.total - 1;
+  if (q.memorize) {
+    phase = 'memorize';
+    $('hqText').textContent = '👀 Görseli aklında tut!';
+    $('hqOpts').classList.add('hidden');
+    $('qCtrl').classList.add('hidden');
+    setStatus('Ezberleme süresi');
+    hs = { end: Date.now() + q.memorize * 1000, left: q.memorize * 1000, paused: false }; renderPause(); startTick();
+    updateNext();
+  } else applyOpen(q);
   show('v-question');
+});
+// memorize phase over: hide the image, show options, start the question clock
+socket.on('question:open', (q) => {
+  $('hqImg').classList.add('hidden'); $('hqImg').removeAttribute('src');
+  applyOpen(q);
+});
+socket.on('timer:sync', (t) => { if (phase === 'question') setClock(t.remainingMs, t.paused); });
+socket.on('question:hint', (h) => {
+  $('hqHint').textContent = '💡 ' + h.text; $('hqHint').classList.remove('hidden');
+  $('hintBtn').textContent = '💡 İpucu gösterildi';
+});
+socket.on('question:locked', (d) => {
+  phase = 'locked';
+  clearInterval(cdTimer);
+  $('cd').textContent = '0'; $('cd').classList.remove('paused');
+  $('answered').textContent = `${d.answered}/${d.total}`;
+  $('qCtrl').classList.add('hidden');
+  setStatus(`⏰ Süre doldu · ${d.answered}/${d.total} kişi cevapladı`);
+  updateNext();
 });
 // ---------- host question audio ----------
 const hAudio = $('hqAudio');
@@ -367,19 +491,22 @@ $('aPlay').onclick = () => { if (!hAudioOn) return; if (hAudio.paused) hAudio.pl
 $('aReplay').onclick = () => { if (!hAudioOn) return; hAudio.currentTime = 0; hAudio.play().catch(() => {}); };
 $('aVol').oninput = () => { hAudio.volume = Number($('aVol').value); };
 
-socket.on('question:progress', (p) => { $('answered').textContent = `${p.answered}/${p.total}`; });
+socket.on('question:progress', (p) => {
+  $('answered').textContent = `${p.answered}/${p.total}`;
+  if (phase === 'locked') setStatus(`⏰ Süre doldu · ${p.answered}/${p.total} kişi cevapladı`);
+});
 
 socket.on('question:results', (r) => {
   stopHostAudio();
   phase = 'results';
+  showLb = r.showLb !== false;
   clearInterval(cdTimer);
-  $('cd').textContent = '';
+  $('cd').textContent = ''; $('cd').classList.remove('paused');
+  setStatus('');
   const max = Math.max(1, ...r.distribution);
   const bars = $('bars'); bars.innerHTML = '';
   r.options.forEach((o, i) => {
     const b = el('div', 'bar' + (i === r.correct ? '' : ' dim'));
-    b.appendChild(el('div', null)); // spacer for count
-    b.firstChild.style.cssText = 'display:none';
     const cnt = el('span', null, r.distribution[i]);
     const col = el('div', 'opt' + i); col.style.height = (r.distribution[i] / max * 150) + 'px';
     b.append(cnt, col, el('span', 'shape', SHAPES[i]));
@@ -388,7 +515,19 @@ socket.on('question:results', (r) => {
   document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => d.classList.toggle('dim', i !== r.correct));
   document.querySelectorAll('#hqOpts .hopt')[r.correct].classList.add('right');
   $('barsBox').classList.remove('hidden');
-  $('nextBtn').textContent = 'Sıralamayı Göster';
+  const rv = $('hqReveal');
+  if (r.revealImage) { rv.src = r.revealImage; rv.classList.remove('hidden'); } else { rv.classList.add('hidden'); rv.removeAttribute('src'); }
+  lastQ = !!r.last;
+  updateNext(lastQ);
+});
+
+socket.on('section:card', (c) => {
+  stopHostAudio();
+  phase = 'section';
+  clearInterval(cdTimer);
+  $('secTitle').textContent = c.title;
+  $('secInfo').textContent = `Soru ${c.index + 1}/${c.total}`;
+  show('v-section');
 });
 
 socket.on('leaderboard', (d) => {

@@ -49,6 +49,7 @@
     <div class="pin" id="pin"></div>
     <h3><span id="pcount">0</span> oyuncu</h3>
     <div id="players" class="players"></div>
+    <label class="muted" style="display:inline-flex;align-items:center;gap:8px;margin-top:16px;cursor:pointer"><input id="optLb" type="checkbox" checked style="width:auto">Sıralamayı her sorudan sonra göster</label>
     <div class="row" style="justify-content:center;margin-top:20px">
       <button id="cancelGame" class="secondary">İptal</button>
       <button id="startBtn" class="big" disabled>Başlat</button>
@@ -62,7 +63,10 @@
       <div class="countdown" id="cd"></div>
       <span class="pill"><span id="answered">0</span> cevap</span>
     </div>
+    <div id="hqStatus" class="statusbar hidden"></div>
     <div class="qtext" id="hqText"></div>
+    <div id="hqDisplay" class="bigdisplay hidden"></div>
+    <div id="hqHint" class="hintbox hidden"></div>
     <img id="hqImg" class="qimg hidden" alt="Soru görseli">
     <div id="audioBar" class="audiobar hidden">
       <audio id="hqAudio" preload="auto"></audio>
@@ -73,9 +77,25 @@
     </div>
     <div id="hqOpts" class="hostopts"></div>
     <div id="barsBox" class="hidden"><div id="bars" class="bars"></div></div>
-    <div class="row" style="justify-content:center;margin-top:20px">
-      <button id="nextBtn" class="big">Soruyu Bitir</button>
+    <img id="hqReveal" class="qimg hidden" alt="Cevap görseli">
+    <div id="qCtrl" class="row ctrl hidden">
+      <button id="pauseBtn" class="secondary" type="button">⏸ Süreyi durdur</button>
+      <button id="plusBtn" class="secondary" type="button">+10 sn</button>
+      <button id="hintBtn" class="secondary hidden" type="button">💡 İpucu göster</button>
     </div>
+    <div class="row" style="justify-content:center;margin-top:20px">
+      <button id="lbBtn" class="secondary big hidden" type="button">Sıralama</button>
+      <button id="nextBtn" class="big">Süreyi bitir</button>
+    </div>
+    <div class="muted center" style="margin-top:10px;font-size:.85rem">Kısayollar: Boşluk / → sonraki adım · P duraklat · H ipucu</div>
+  </div>
+
+  <!-- section card -->
+  <div id="v-section" class="sectioncard hidden">
+    <div class="muted">Yeni bölüm</div>
+    <div class="sectitle" id="secTitle"></div>
+    <div class="muted" id="secInfo"></div>
+    <button id="secStart" class="big" type="button">Başla</button>
   </div>
 
   <!-- leaderboard -->
