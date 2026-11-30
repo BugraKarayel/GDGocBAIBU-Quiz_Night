@@ -2,8 +2,9 @@ const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
 const tokKey = (pin, name) => 'qn:' + pin + ':' + name.toLocaleLowerCase('tr');
-const getTok = (pin, name) => { try { return sessionStorage.getItem(tokKey(pin, name)) || undefined; } catch (e) { return undefined; } };
-const setTok = (pin, name, t) => { try { sessionStorage.setItem(tokKey(pin, name), t); } catch (e) {} };
+const getTok = (pin, name) => { try { return localStorage.getItem(tokKey(pin, name)) || undefined; } catch (e) { return undefined; } };
+const setTok = (pin, name, t) => { try { localStorage.setItem(tokKey(pin, name), t); } catch (e) {} };
+const clearToks = (pin) => { try { Object.keys(localStorage).filter(k => k.startsWith('qn:' + pin + ':')).forEach(k => localStorage.removeItem(k)); } catch (e) {} };
 document.querySelectorAll('.reload').forEach(b => b.onclick = () => location.reload());
 const VIEWS = ['v-join', 'v-lobby', 'v-question', 'v-wait', 'v-result', 'v-final', 'v-ended'];
 let myToken = null, joined = false, myPin = null, myName = null, myScore = 0, qTimer = null;
@@ -132,10 +133,15 @@ socket.on('game:ended', ({ reason }) => {
     kicked: 'Host seni oyundan çıkardı.',
   };
   $('endedMsg').textContent = msgs[reason] || '';
+  clearToks(myPin);
   joined = false;
   show('v-ended');
 });
 
+socket.on('connect_error', (e) => {
+  const m = e && e.message === 'too many connections' ? 'Sunucu dolu (çok fazla bağlantı). Biraz sonra tekrar dene.' : 'Sunucuya bağlanılamadı, yeniden deneniyor…';
+  $('joinErr').textContent = m;
+});
 socket.on('disconnect', () => {
   if (joined) { $('reconn').classList.remove('hidden'); }
 });

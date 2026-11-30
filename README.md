@@ -66,7 +66,7 @@ Uygulama tek süreçte, bellekte çalışır; ~100 eşzamanlı oyuncu için yete
 - Ücretsiz katmanda servis boşta uyur (Render ~15 dk sonra); oyundan önce `/host` sayfasını açıp uyandırın. Uyku/yeniden başlatma aktif oyunları siler.
 - Disk geçici olabilir: ücretsiz katmanda `data/quizzes.json` değişiklikleri yeniden dağıtımda kaybolabilir (kalıcı disk/volume bağlayın veya quizleri depoya commit edin).
 - `/host` sayfası `HOST_PASSWORD` ortam değişkeniyle korunur (açılışta parola sorar). Değişken tanımlı değilse host yalnızca localhost'tan çalışır ve sunucu uyarı yazar. Hatalı girişler IP başına dakikada 5 ile sınırlıdır.
-- Sınırlar: en fazla 50 quiz, 50 eşzamanlı oyun, IP başına 3 oyun; IP başına eşzamanlı bağlantı sınırı `MAX_CONN_PER_IP` ile ayarlanır (varsayılan 300); oyuncu katılma denemeleri soket başına 10 sn'de 10, IP başına 10 sn'de `JOIN_MAX_PER_IP` (varsayılan 300) ile sınırlıdır (aynı Wi-Fi'deki sınıf tek IP görünür).
+- Sınırlar: en fazla 50 quiz, 50 eşzamanlı oyun, IP başına 3 oyun; IP başına eşzamanlı bağlantı sınırı `MAX_CONN_PER_IP` ile ayarlanır (varsayılan 600); oyuncu katılma denemeleri soket başına 10 sn'de 10, IP başına 10 sn'de `JOIN_MAX_PER_IP` (varsayılan 600) ile sınırlıdır (aynı Wi-Fi'deki sınıf tek IP görünür).
 - Oyuncu yeniden bağlanma anahtarı tarayıcıda (sessionStorage) saklanır; aynı takma adı başka biri kullanamaz.
 - Oyuncu bağlantısı koparsa (telefon uyuması vb.) aynı tarayıcıdan aynı PIN ve takma adla tekrar girerek puanını koruyarak devam edebilir; sayfa otomatik olarak da yeniden bağlanmayı dener.
 

@@ -14,15 +14,26 @@ const MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 500;
 const MAX_CONN_PER_IP = parseInt(process.env.MAX_CONN_PER_IP, 10) || 600;
 // per-IP join cap is high by default: a whole classroom can share one NAT address; per-socket cap is 10/10s
 const JOIN_MAX_PER_IP = parseInt(process.env.JOIN_MAX_PER_IP, 10) || 600;
-const MAX_GAMES = 50, MAX_GAMES_PER_IP = 3, MAX_QUIZZES = 50;
+const MAX_GAMES = 50, MAX_GAMES_PER_IP = 3;
+const MAX_QUIZZES = parseInt(process.env.MAX_QUIZZES, 10) || 30;
+// number of reverse proxies in front of the app (Render = 1). 0 = direct connection, X-Forwarded-For is ignored.
+const TRUST_PROXY = process.env.TRUST_PROXY !== undefined ? Math.max(0, parseInt(process.env.TRUST_PROXY, 10) || 0) : (process.env.RENDER ? 1 : 0);
+const HOST_GRACE_MS = 60000; // host may reconnect within this window without ending the game
 const sha = (v) => crypto.createHash('sha256').update(String(v)).digest();
 const HOST_HASH = HOST_PASSWORD ? sha(HOST_PASSWORD) : null;
 if (!HOST_PASSWORD) console.warn('UYARI: HOST_PASSWORD tanımlı değil; host yalnızca localhost üzerinden erişebilir.');
 
 const app = express();
-app.set('trust proxy', 1);
+app.set('trust proxy', TRUST_PROXY);
 const server = http.createServer(app);
+// reject cross-site WebSocket/polling requests: a foreign page must not talk to the host API (e.g. ws://localhost)
+function originOk(req) {
+  const origin = req.headers && req.headers.origin;
+  if (!origin) return true; // non-browser clients carry no ambient browser context to abuse
+  try { return new URL(origin).host === String(req.headers.host || ''); } catch (e) { return false; }
+}
 const io = new Server(server, {
+  allowRequest: (req, cb) => cb(null, originOk(req)),
   pingInterval: 20000,
   pingTimeout: 25000,
   maxHttpBufferSize: 2e6, // images are uploaded one per host-only event (quiz:image), so packets stay small
@@ -39,10 +50,14 @@ app.use((req, res, next) => {
 });
 
 // ---------- helpers: client ip, local check, rate limits ----------
+// client-supplied X-Forwarded-For entries are not trusted: use the entry our own proxy appended (counted from the right)
 function clientIp(req) {
+  const remote = (req.socket && req.socket.remoteAddress) || 'unknown';
+  if (!TRUST_PROXY) return remote;
   const xff = req.headers && req.headers['x-forwarded-for'];
-  if (xff) return String(xff).split(',')[0].trim();
-  return (req.socket && req.socket.remoteAddress) || 'unknown';
+  if (!xff) return remote;
+  const list = String(xff).split(',').map(x => x.trim()).filter(Boolean);
+  return list[list.length - TRUST_PROXY] || list[0] || remote;
 }
 function isLocalReq(req) {
   if (req.headers && (req.headers['x-forwarded-for'] || req.headers['forwarded'])) return false;
@@ -150,21 +165,41 @@ const MAX_IMG_LEN = 1.4 * 1024 * 1024; // data URL chars per image
 const MAX_AUD_LEN = 4.2 * 1024 * 1024; // data URL chars per audio (~3 MB binary)
 const MAX_QUIZ_BYTES = 40 * 1024 * 1024; // total media (images + audio) per quiz
 let quizCache = null;
+let storeBroken = false; // data file exists but could not be read/parsed: never overwrite it
 function loadQuizzes() {
   if (quizCache) return quizCache;
+  let raw;
+  try { raw = fs.readFileSync(DATA_FILE, 'utf8'); } catch (e) {
+    if (e.code === 'ENOENT') return (quizCache = []);
+    console.error('HATA: quiz dosyası okunamadı, kayıt devre dışı:', e.message);
+    storeBroken = true; return (quizCache = []);
+  }
   try {
-    quizCache = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) throw new Error('liste değil');
+    quizCache = parsed;
   } catch (e) {
-    quizCache = [];
+    const bad = DATA_FILE + '.corrupt';
+    try { fs.copyFileSync(DATA_FILE, bad); } catch (_) {}
+    console.error(`HATA: ${DATA_FILE} bozuk (${e.message}). Yedek: ${bad}. Dosya düzeltilene kadar kayıt devre dışı.`);
+    storeBroken = true; quizCache = [];
   }
   return quizCache;
 }
+// async, serialized writes so a large save does not block the event loop for running games
+let saveChain = Promise.resolve();
 function saveQuizzes(list) {
-  fs.mkdirSync(path.dirname(DATA_FILE), { recursive: true });
-  const tmp = DATA_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(list, null, 2), 'utf8');
-  fs.renameSync(tmp, DATA_FILE);
-  quizCache = list;
+  if (storeBroken) return Promise.reject(new Error('store broken'));
+  const job = saveChain.then(async () => {
+    await fs.promises.mkdir(path.dirname(DATA_FILE), { recursive: true });
+    const tmp = DATA_FILE + '.tmp';
+    await fs.promises.writeFile(tmp, JSON.stringify(list), 'utf8');
+    try { await fs.promises.copyFile(DATA_FILE, DATA_FILE + '.bak'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    await fs.promises.rename(tmp, DATA_FILE);
+    quizCache = list;
+  });
+  saveChain = job.catch(() => {});
+  return job;
 }
 function quizSummary(q) {
   return { id: q.id, title: q.title, count: q.questions.length, images: q.questions.filter(x => x.image).length, audios: q.questions.filter(x => x.audio).length };
@@ -226,6 +261,18 @@ function connectedCount(game) {
   for (const p of game.players.values()) if (p.connected) n++;
   return n;
 }
+// answers from players still connected (a player who answered and then dropped must not end the question early)
+function answeredConnected(game) {
+  let n = 0;
+  for (const key of game.answers.keys()) { const p = game.players.get(key); if (p && p.connected) n++; }
+  return n;
+}
+function maybeEndQuestion(game) {
+  if (game.state !== 'question') return;
+  const total = connectedCount(game);
+  if (total > 0 && answeredConnected(game) >= total) endQuestion(game);
+  else queueProgress(game);
+}
 
 // debounced host updates (lobby diffs, answer counts)
 function queueLobby(game, added, removed) {
@@ -244,12 +291,12 @@ function queueProgress(game) {
   game.progT = setTimeout(() => {
     game.progT = null;
     if (game.state === 'question')
-      io.to(game.hostId).emit('question:progress', { answered: game.answers.size, total: connectedCount(game) });
+      io.to(game.hostId).emit('question:progress', { answered: answeredConnected(game), total: connectedCount(game) });
   }, 200);
 }
 
 function endGame(game, reason) {
-  clearTimeout(game.timer); clearTimeout(game.lobbyT); clearTimeout(game.progT);
+  clearTimeout(game.timer); clearTimeout(game.lobbyT); clearTimeout(game.progT); clearTimeout(game.hostGoneT);
   games.delete(game.pin);
   io.to(room(game)).emit('game:ended', { reason });
   io.in(room(game)).socketsLeave([room(game), proom(game)]);
@@ -294,6 +341,7 @@ function endQuestion(game) {
   const byKey = new Map(rank.map(r => [r.key, r]));
   for (const p of game.players.values()) {
     const last = p.last || { answered: false, correct: false, points: 0 };
+    if (!last.answered) p.streak = 0; // skipping a question breaks the streak
     p.lastEnd = {
       correct: q.correct, answered: last.answered, wasCorrect: last.correct, points: last.points,
       score: p.score, rank: byKey.get(p.key).rank, total: rank.length, streak: p.streak,
@@ -338,6 +386,9 @@ io.use((socket, next) => {
 const DENIED = { ok: false, error: 'Yetkisiz.' };
 io.on('connection', (socket) => {
   const ip = socket.data.ip;
+  // one bad event must not crash the process (and every running game with it)
+  const rawOn = socket.on.bind(socket);
+  socket.on = (ev, fn) => rawOn(ev, (...a) => { try { return fn(...a); } catch (e) { console.error(`Olay hatası (${ev}):`, e); } });
   socket.data.isHost = !HOST_HASH && isLocalReq(socket.request);
   socket.on('disconnect', () => {
     const n = (connPerIp.get(ip) || 1) - 1;
@@ -455,15 +506,14 @@ io.on('connection', (socket) => {
     const i = list.findIndex(x => x.id === clean.id);
     if (i < 0 && list.length >= MAX_QUIZZES) return cb({ ok: false, error: `En fazla ${MAX_QUIZZES} quiz kaydedilebilir.` });
     if (i >= 0) list[i] = clean; else list.push(clean);
-    try { saveQuizzes(list); } catch (e) { return cb({ ok: false, error: 'Dosyaya yazılamadı.' }); }
-    cb({ ok: true, quiz: clean });
+    if (storeBroken) return cb({ ok: false, error: 'Quiz dosyası bozuk; veri kaybını önlemek için kayıt kapalı. Sunucu loglarına bak.' });
+    saveQuizzes(list).then(() => cb({ ok: true, quiz: clean }), () => cb({ ok: false, error: 'Dosyaya yazılamadı.' }));
   });
 
   socket.on('quiz:delete', (id, cb) => {
     if (!socket.data.isHost) return typeof cb === 'function' && cb(DENIED);
     const list = loadQuizzes().filter(x => x.id !== id);
-    try { saveQuizzes(list); } catch (e) { return typeof cb === 'function' && cb({ ok: false }); }
-    typeof cb === 'function' && cb({ ok: true });
+    saveQuizzes(list).then(() => typeof cb === 'function' && cb({ ok: true }), () => typeof cb === 'function' && cb({ ok: false }));
   });
 
   // ----- host: game control -----
@@ -481,7 +531,7 @@ io.on('connection', (socket) => {
     const game = {
       pin: newPin(), hostId: socket.id, hostKey: crypto.randomBytes(16).toString('hex'), ip, quiz, players: new Map(),
       state: 'lobby', qIndex: -1, answers: new Map(), qStart: 0, timer: null,
-      lobbyT: null, progT: null, pAdd: [], pDel: [],
+      lobbyT: null, progT: null, hostGoneT: null, pAdd: [], pDel: [], banned: new Set(),
     };
     games.set(game.pin, game);
     socket.data.gamePin = game.pin;
@@ -500,10 +550,13 @@ io.on('connection', (socket) => {
   });
 
   // "next": question -> results -> leaderboard -> next question / final
-  socket.on('game:next', () => {
+  // the client says which screen it is on ({ from, q }); stale or doubled clicks no longer skip a step
+  const FROM = { question: 'question', results: 'results', lb: 'leaderboard' };
+  socket.on('game:next', (d) => {
     if (!socket.data.isHost) return;
     const game = games.get(socket.data.gamePin);
     if (!game || game.hostId !== socket.id) return;
+    if (!d || typeof d !== 'object' || FROM[d.from] !== game.state || d.q !== game.qIndex) return;
     if (game.state === 'question') endQuestion(game);
     else if (game.state === 'results') showLeaderboard(game);
     else if (game.state === 'leaderboard') {
@@ -525,6 +578,7 @@ io.on('connection', (socket) => {
     const p = game.players.get(keyOf(String(name)));
     if (!p) return;
     game.players.delete(p.key);
+    game.banned.add(p.key); // kicked players cannot rejoin this game under the same name
     queueLobby(game, null, p.name);
     io.to(p.sid).emit('game:ended', { reason: 'kicked' });
     const s = io.sockets.sockets.get(p.sid);
@@ -542,6 +596,7 @@ io.on('connection', (socket) => {
     if (!game) return cb({ ok: false, error: 'Bu PIN ile bir oyun bulunamadı.' });
     if (!name) return cb({ ok: false, error: 'Takma ad gerekli.' });
     const key = keyOf(name);
+    if (game.banned.has(key)) return cb({ ok: false, error: 'Bu oyuna katılman engellendi.' });
     if (socket.data.gamePin && (socket.data.gamePin !== pin || socket.data.playerKey !== key)) leavePlayer(socket);
     let p = game.players.get(key);
 
@@ -601,8 +656,7 @@ io.on('connection', (socket) => {
     p.last = { answered: true, correct, points };
     game.answers.set(p.key, { choice });
     socket.emit('answer:ack', { correct, points, streak: p.streak, score: p.score });
-    if (game.answers.size >= connectedCount(game)) endQuestion(game);
-    else queueProgress(game);
+    maybeEndQuestion(game);
   });
 
   function leavePlayer(s) {
@@ -618,10 +672,7 @@ io.on('connection', (socket) => {
       queueLobby(game, null, p.name);
     } else {
       p.connected = false; // keep score so they can rejoin with the same nickname
-      if (game.state === 'question') {
-        if (connectedCount(game) > 0 && game.answers.size >= connectedCount(game)) endQuestion(game);
-        else queueProgress(game);
-      }
+      maybeEndQuestion(game);
     }
   }
 
@@ -630,10 +681,50 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     const game = games.get(socket.data.gamePin);
     if (!game) return;
-    if (game.hostId === socket.id) endGame(game, 'host-left');
-    else leavePlayer(socket);
+    if (game.hostId === socket.id) {
+      // short host outages (Wi-Fi blip, page reload) should not end the event
+      game.hostId = null;
+      clearTimeout(game.hostGoneT);
+      game.hostGoneT = setTimeout(() => endGame(game, 'host-left'), HOST_GRACE_MS);
+    } else leavePlayer(socket);
   });
+
+  // host reconnects to a running game with its hostKey
+  socket.on('host:resume', (d, cb) => {
+    cb = typeof cb === 'function' ? cb : () => {};
+    if (!socket.data.isHost || !d || typeof d !== 'object') return cb(DENIED);
+    const game = games.get(String(d.pin));
+    const k = typeof d.hostKey === 'string' ? d.hostKey : '';
+    if (!game || k.length !== game.hostKey.length || !crypto.timingSafeEqual(Buffer.from(k), Buffer.from(game.hostKey))) return cb({ ok: false });
+    const prev = game.hostId && io.sockets.sockets.get(game.hostId);
+    if (prev && prev.id !== socket.id) { prev.data.gamePin = null; prev.leave(room(game)); }
+    clearTimeout(game.hostGoneT); game.hostGoneT = null;
+    game.hostId = socket.id;
+    socket.data.gamePin = game.pin; socket.data.role = 'host';
+    socket.join(room(game));
+    cb({ ok: true, pin: game.pin, title: game.quiz.title, total: game.quiz.questions.length, state: game.state,
+      players: [...game.players.values()].map(p => p.name) });
+    resendHost(game);
+  });
+  function resendHost(game) {
+    const q = game.quiz.questions[game.qIndex];
+    const base = () => ({ index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, points: q.points, ...imgInfo(game) });
+    if (game.state === 'question') {
+      const remaining = Math.max(1, Math.round((q.time * 1000 - (Date.now() - game.qStart)) / 1000));
+      io.to(game.hostId).emit('question:start', { ...base(), time: remaining, ...audioInfo(game, true) });
+      queueProgress(game);
+    } else if (game.state === 'results') {
+      const dist = q.options.map(() => 0);
+      for (const a of game.answers.values()) dist[a.choice]++;
+      io.to(game.hostId).emit('question:start', { ...base(), time: 0, audio: false });
+      io.to(game.hostId).emit('question:results', { correct: q.correct, distribution: dist, options: q.options, text: q.text, last: game.qIndex === game.quiz.questions.length - 1 });
+    } else if (game.state === 'leaderboard') showLeaderboard(game);
+    else if (game.state === 'final') finish(game);
+  }
 });
+
+process.on('uncaughtException', (e) => console.error('Yakalanmamış hata:', e));
+process.on('unhandledRejection', (e) => console.error('Yakalanmamış promise reddi:', e));
 
 function lanIps() {
   const out = [];
@@ -643,6 +734,7 @@ function lanIps() {
   return out;
 }
 
+loadQuizzes(); // validate the data file at startup (warns loudly if it is corrupt)
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`Quiz Night çalışıyor: http://localhost:${PORT}`);
   for (const ip of lanIps()) console.log(`  Yerel ağ (telefonlar için): http://${ip}:${PORT}   |   Host: http://${ip}:${PORT}/host`);

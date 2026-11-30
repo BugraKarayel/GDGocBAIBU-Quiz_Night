@@ -2,7 +2,10 @@ const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
 const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-question', 'v-lb', 'v-final'];
-let hostKey = '';
+let hostKey = '', gamePin = '', curQ = -1;
+const GAME_KEY = 'qn-host-game';
+function gameSave() { try { if (gamePin) sessionStorage.setItem(GAME_KEY, JSON.stringify({ pin: gamePin, hostKey })); else sessionStorage.removeItem(GAME_KEY); } catch (e) {} }
+function gameLoad() { try { return JSON.parse(sessionStorage.getItem(GAME_KEY) || 'null'); } catch (e) { return null; } }
 let authed = false, quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
 
 function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); }
@@ -274,7 +277,7 @@ async function saveWithImages(clean, srcs) {
 function createGame(id) {
   socket.emit('game:create', id, (res) => {
     if (!res.ok) return flash(res.error);
-    phase = 'lobby'; hostKey = res.hostKey || '';
+    phase = 'lobby'; hostKey = res.hostKey || ''; gamePin = res.pin; curQ = -1; gameSave();
     $('lobbyTitle').textContent = res.title;
     $('pin').textContent = res.pin;
     $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
@@ -300,14 +303,20 @@ socket.on('lobby:update', (d) => {
   renderLobby(d.count);
 });
 $('startBtn').onclick = () => socket.emit('game:start');
-$('cancelGame').onclick = () => { stopHostAudio(); socket.emit('game:end'); phase = 'idle'; show('v-list'); };
-$('nextBtn').onclick = () => socket.emit('game:next');
-$('lbNext').onclick = () => socket.emit('game:next');
-$('again').onclick = () => { phase = 'idle'; show('v-list'); };
+$('cancelGame').onclick = () => { stopHostAudio(); socket.emit('game:end'); phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
+// send the screen we are on, so a doubled/stale click cannot skip a step; also lock the button briefly
+function next(btn) {
+  if (btn.disabled) return;
+  btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 1000);
+  socket.emit('game:next', { from: phase, q: curQ });
+}
+$('nextBtn').onclick = () => next($('nextBtn'));
+$('lbNext').onclick = () => next($('lbNext'));
+$('again').onclick = () => { phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
 socket.on('error:msg', flash);
 
 socket.on('question:start', (q) => {
-  phase = 'question';
+  phase = 'question'; curQ = q.index;
   $('hqNum').textContent = `Soru ${q.index + 1}/${q.total}`;
   $('hqText').textContent = q.text;
   const hi = $('hqImg');
@@ -406,20 +415,37 @@ socket.on('game:final', (d) => {
   show('v-final');
 });
 
-socket.on('game:ended', () => { stopHostAudio(); phase = 'idle'; clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
-socket.on('disconnect', () => flash('Sunucu bağlantısı koptu. Sayfayı yenile.'));
+socket.on('game:ended', () => { stopHostAudio(); phase = 'idle'; gamePin = ''; gameSave(); clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
+socket.on('disconnect', () => flash('Sunucu bağlantısı koptu, yeniden bağlanılıyor… (oyun 60 sn korunur)'));
+socket.on('connect_error', (e) => flash('Sunucuya bağlanılamadı' + (e && e.message === 'too many connections' ? ': çok fazla bağlantı.' : '.')));
 function pwGet() { try { return sessionStorage.getItem('qn-host-pw') || ''; } catch (e) { return ''; } }
 function pwSet(v) { try { if (v) sessionStorage.setItem('qn-host-pw', v); else sessionStorage.removeItem('qn-host-pw'); } catch (e) {} }
 function authenticate(pw, manual) {
   socket.emit('host:auth', pw, (res) => {
     if (res && res.ok) {
       authed = true; pwSet(pw); flash('');
-      if (phase === 'idle') { show('v-list'); loadList(); }
+      const g = gamePin ? { pin: gamePin, hostKey } : gameLoad();
+      if (g && g.pin) resumeGame(g);
+      else if (phase === 'idle') { show('v-list'); loadList(); }
     } else {
       authed = false; pwSet('');
       if (phase === 'idle') show('v-auth');
       if (manual || (res && res.error && pw)) flash(res && res.error || 'Giriş başarısız.');
       else if (res && res.error && !pw && !/Parola yanlış/.test(res.error)) flash(res.error);
+    }
+  });
+}
+// rejoin a running game after a short disconnect or page reload
+function resumeGame(g) {
+  socket.emit('host:resume', g, (res) => {
+    if (!res || !res.ok) { gamePin = ''; gameSave(); if (phase === 'idle' || phase === 'lobby') { phase = 'idle'; show('v-list'); loadList(); } return; }
+    gamePin = res.pin; hostKey = g.hostKey; gameSave(); flash('');
+    if (res.state === 'lobby') {
+      phase = 'lobby';
+      $('lobbyTitle').textContent = res.title; $('pin').textContent = res.pin;
+      $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
+      lobbyNames.clear(); res.players.forEach(n => lobbyNames.add(n)); renderLobby(res.players.length);
+      show('v-lobby');
     }
   });
 }

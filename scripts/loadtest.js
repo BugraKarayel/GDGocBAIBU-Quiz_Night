@@ -57,8 +57,10 @@ const connect = (ms = 15000) => new Promise((resolve, reject) => {
   if (!joined) { console.log('Hiç oyuncu katılamadı.'); host.close(); process.exit(1); }
 
   let lbTop = 0, results = 0;
-  host.on('leaderboard', (d) => { lbTop = d.top.length; setTimeout(() => host.emit('game:next'), 100); });
-  host.on('question:results', () => { results++; setTimeout(() => host.emit('game:next'), 100); });
+  let curQ = 0;
+  host.on('question:start', (q) => { curQ = q.index; });
+  host.on('leaderboard', (d) => { lbTop = d.top.length; setTimeout(() => host.emit('game:next', { from: 'lb', q: curQ }), 100); });
+  host.on('question:results', () => { results++; setTimeout(() => host.emit('game:next', { from: 'results', q: curQ }), 100); });
   const done = new Promise(r => host.on('game:final', (d) => r(d)));
   host.emit('game:start');
   const fin = await Promise.race([done, wait(Math.max(1000, deadline - Date.now())).then(() => null)]);
