@@ -81,7 +81,7 @@ Uygulama tek süreçte, bellekte çalışır; ~100 eşzamanlı oyuncu için yete
 - Ücretsiz katmanda servis boşta uyur (Render ~15 dk sonra); oyundan önce `/host` sayfasını açıp uyandırın. Uyku/yeniden başlatma aktif oyunları siler.
 - Disk geçici olabilir: ücretsiz katmanda `data/quizzes.json` değişiklikleri yeniden dağıtımda kaybolabilir (kalıcı disk/volume bağlayın veya quizleri depoya commit edin).
 - `/host` sayfası `HOST_PASSWORD` ortam değişkeniyle korunur (açılışta parola sorar). Değişken tanımlı değilse host yalnızca localhost'tan çalışır ve sunucu uyarı yazar. Hatalı girişler IP başına dakikada 5 ile sınırlıdır.
-- Sınırlar: en fazla 50 quiz, 50 eşzamanlı oyun, IP başına 3 oyun; IP başına eşzamanlı bağlantı sınırı `MAX_CONN_PER_IP` ile ayarlanır (varsayılan 600); oyuncu katılma denemeleri soket başına 10 sn'de 10, IP başına 10 sn'de `JOIN_MAX_PER_IP` (varsayılan 600) ile sınırlıdır (aynı Wi-Fi'deki sınıf tek IP görünür).
+- Sınırlar: en fazla 30 quiz (`MAX_QUIZZES`), 50 eşzamanlı oyun, IP başına 3 oyun; IP başına eşzamanlı bağlantı sınırı `MAX_CONN_PER_IP` ile ayarlanır (varsayılan 600); oyuncu katılma denemeleri soket başına 10 sn'de 10, IP başına 10 sn'de `JOIN_MAX_PER_IP` (varsayılan 600) ile sınırlıdır (aynı Wi-Fi'deki sınıf tek IP görünür).
 - Oyuncu yeniden bağlanma anahtarı tarayıcıda (sessionStorage) saklanır; aynı takma adı başka biri kullanamaz.
 - Oyuncu bağlantısı koparsa (telefon uyuması vb.) aynı tarayıcıdan aynı PIN ve takma adla tekrar girerek puanını koruyarak devam edebilir; sayfa otomatik olarak da yeniden bağlanmayı dener.
 
@@ -98,3 +98,13 @@ Büyük etkinlikler (300+ oyuncu) için ortam değişkenleri:
 - `MAX_PLAYERS`: bir oyundaki en fazla oyuncu sayısı (varsayılan 500).
 - `MAX_CONN_PER_IP`: tek IP'den en fazla eşzamanlı bağlantı (varsayılan 600). Tüm salon aynı Wi-Fi'yi (tek IP) kullanabildiği için yüksek tutulur.
 - `JOIN_MAX_PER_IP`: tek IP'den 10 saniyede en fazla katılma denemesi (varsayılan 600).
+
+## Kalıcı depolama (`DATA_DIR`)
+Quizlerin yeniden dağıtımda kaybolmaması için bir kalıcı disk/volume bağlayın ve `DATA_DIR` ortam değişkenini o yola ayarlayın (örn. `DATA_DIR=/var/data`). Dizin boşsa ilk açılışta depodaki örnek quizler okunur ve ilk kayıtla birlikte oraya yazılır. Aktif oyun durumu hâlâ bellektedir (yeniden başlatmada kaybolur).
+
+## Testler
+```
+npm install
+npm test
+```
+`test/server.test.js` sunucuyu geçici bir `DATA_DIR` ile başlatıp host girişi, oturum token'ı, yetkisiz erişim ve tam bir oyun akışını (katıl, cevapla, kilitle, göster, sonraki) doğrular. GitHub Actions aynı testleri her push'ta çalıştırır.

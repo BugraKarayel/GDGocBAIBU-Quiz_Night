@@ -579,17 +579,19 @@ socket.on('game:final', (d) => {
 socket.on('game:ended', () => { stopHostAudio(); phase = 'idle'; gamePin = ''; gameSave(); clearInterval(cdTimer); flash('Oyun sona erdi.'); show('v-list'); });
 socket.on('disconnect', () => flash('Sunucu bağlantısı koptu, yeniden bağlanılıyor… (oyun 60 sn korunur)'));
 socket.on('connect_error', (e) => flash('Sunucuya bağlanılamadı' + (e && e.message === 'too many connections' ? ': çok fazla bağlantı.' : '.')));
-function pwGet() { try { return sessionStorage.getItem('qn-host-pw') || ''; } catch (e) { return ''; } }
-function pwSet(v) { try { if (v) sessionStorage.setItem('qn-host-pw', v); else sessionStorage.removeItem('qn-host-pw'); } catch (e) {} }
+// the password is never stored: after login the server hands out a random session token
+function tokGet() { try { return sessionStorage.getItem('qn-host-tok') || ''; } catch (e) { return ''; } }
+function tokSet(v) { try { if (v) sessionStorage.setItem('qn-host-tok', v); else sessionStorage.removeItem('qn-host-tok'); sessionStorage.removeItem('qn-host-pw'); } catch (e) {} }
 function authenticate(pw, manual) {
-  socket.emit('host:auth', pw, (res) => {
+  const cred = pw || (tokGet() ? { token: tokGet() } : '');
+  socket.emit('host:auth', cred, (res) => {
     if (res && res.ok) {
-      authed = true; pwSet(pw); flash('');
+      authed = true; if (res.token) tokSet(res.token); flash('');
       const g = gamePin ? { pin: gamePin, hostKey } : gameLoad();
       if (g && g.pin) resumeGame(g);
       else if (phase === 'idle') { show('v-list'); loadList(); }
     } else {
-      authed = false; pwSet('');
+      authed = false; tokSet('');
       if (phase === 'idle') show('v-auth');
       if (manual || (res && res.error && pw)) flash(res && res.error || 'Giriş başarısız.');
       else if (res && res.error && !pw && !/Parola yanlış/.test(res.error)) flash(res.error);
@@ -612,4 +614,4 @@ function resumeGame(g) {
 }
 $('authBtn').onclick = () => authenticate($('hostPw').value, true);
 $('hostPw').addEventListener('keydown', e => { if (e.key === 'Enter') authenticate($('hostPw').value, true); });
-socket.on('connect', () => { flash(''); authenticate(pwGet(), false); });
+socket.on('connect', () => { flash(''); authenticate('', false); });
