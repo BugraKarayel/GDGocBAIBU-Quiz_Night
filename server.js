@@ -7,7 +7,10 @@ const crypto = require('crypto');
 const { Server } = require('socket.io');
 
 const PORT = process.env.PORT || 3000;
-const DATA_FILE = path.join(__dirname, 'data', 'quizzes.json');
+// DATA_DIR lets a persistent volume (Render disk, Railway volume) hold the quiz store; defaults to ./data
+const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, 'data');
+const DATA_FILE = path.join(DATA_DIR, 'quizzes.json');
+const SEED_FILE = path.join(__dirname, 'data', 'quizzes.json'); // bundled sample quizzes, used to seed an empty DATA_DIR
 
 const HOST_PASSWORD = process.env.HOST_PASSWORD || '';
 const MAX_PLAYERS = parseInt(process.env.MAX_PLAYERS, 10) || 500;
@@ -64,6 +67,22 @@ function isLocalReq(req) {
   const a = (req.socket && req.socket.remoteAddress) || '';
   return a === '127.0.0.1' || a === '::1' || a === '::ffff:127.0.0.1';
 }
+// host sessions: after a successful password login the browser keeps a random token instead of the password
+const HOST_TOKEN_TTL_MS = 12 * 60 * 60 * 1000;
+const hostTokens = new Map(); // token -> expiry
+function issueHostToken() {
+  const t = crypto.randomBytes(24).toString('hex');
+  hostTokens.set(t, Date.now() + HOST_TOKEN_TTL_MS);
+  return t;
+}
+function hostTokenOk(t) {
+  if (typeof t !== 'string' || t.length !== 48) return false;
+  const exp = hostTokens.get(t);
+  if (!exp) return false;
+  if (exp < Date.now()) { hostTokens.delete(t); return false; }
+  return true;
+}
+setInterval(() => { const now = Date.now(); for (const [t, e] of hostTokens) if (e < now) hostTokens.delete(t); }, 600000).unref();
 const buckets = new Map(); // key -> timestamps
 function hit(key, max, windowMs, peekOnly) {
   const now = Date.now();
@@ -178,7 +197,11 @@ function loadQuizzes() {
   if (quizCache) return quizCache;
   let raw;
   try { raw = fs.readFileSync(DATA_FILE, 'utf8'); } catch (e) {
-    if (e.code === 'ENOENT') return (quizCache = []);
+    if (e.code === 'ENOENT') {
+      // fresh persistent volume: start from the bundled sample quizzes (they are written on the first save)
+      if (SEED_FILE !== DATA_FILE) { try { const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')); if (Array.isArray(seed)) return (quizCache = seed); } catch (_) {} }
+      return (quizCache = []);
+    }
     console.error('HATA: quiz dosyası okunamadı, kayıt devre dışı:', e.message);
     storeBroken = true; return (quizCache = []);
   }
@@ -265,7 +288,7 @@ const games = new Map(); // pin -> game
 
 function newPin() {
   let pin;
-  do { pin = String(Math.floor(100000 + Math.random() * 900000)); } while (games.has(pin));
+  do { pin = String(crypto.randomInt(100000, 1000000)); } while (games.has(pin));
   return pin;
 }
 const keyOf = (name) => name.toLocaleLowerCase('tr');
@@ -522,10 +545,13 @@ io.on('connection', (socket) => {
     cb = typeof cb === 'function' ? cb : () => {};
     if (socket.data.isHost) return cb({ ok: true });
     if (!HOST_HASH) return cb({ ok: false, error: 'Host erişimi yalnızca localhost üzerinden açıktır (HOST_PASSWORD tanımlı değil).' });
+    // a stored session token (issued by an earlier successful login) works like the password
+    if (pw && typeof pw === 'object' && hostTokenOk(pw.token)) { socket.data.isHost = true; return cb({ ok: true, token: pw.token }); }
+    if (pw && typeof pw === 'object') return cb({ ok: false, error: '', expired: true });
     if (!hit('authfail:' + ip, 5, 60000, true)) return cb({ ok: false, error: 'Çok fazla hatalı deneme. Bir dakika sonra tekrar dene.' });
     if (typeof pw === 'string' && pw.length <= 200 && crypto.timingSafeEqual(sha(pw), HOST_HASH)) {
       socket.data.isHost = true;
-      return cb({ ok: true });
+      return cb({ ok: true, token: issueHostToken() });
     }
     hit('authfail:' + ip, 5, 60000);
     cb({ ok: false, error: 'Parola yanlış.' });

@@ -4,8 +4,10 @@
   "description": "Quiz Night - çok oyunculu canlı bilgi yarışması",
   "main": "server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node server.js",
+    "test": "node --test test/*.test.js"
   },
+  "engines": { "node": ">=18" },
   "dependencies": {
     "express": "^4.19.2",
     "socket.io": "^4.7.5"
