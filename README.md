@@ -26,10 +26,10 @@ Windows güvenlik duvarı izin sorarsa "Özel ağlar"a izin ver.
 
 Canlı etkinlikler için akış tamamen host kontrolündedir; hiçbir adım kendiliğinden ilerlemez.
 
-- **Akış:** soru açılır -> süre biter (veya host "Süreyi bitir"e basar) -> cevaplar kilitlenir, host ekranında "Süre doldu" ve cevap sayısı görünür -> host "Cevabı göster" -> "Sıralama" -> "Sonraki soru". Herkes cevap verse bile soru açık kalır. Oyunculara doğru/yanlış bilgisi ancak "Cevabı göster"den sonra gider.
+- **Akış:** soru açılır -> süre biter (veya host "Süreyi bitir"e basar) -> cevaplar kilitlenir, host ekranında "Süre doldu" ve cevap sayısı görünür -> host "Cevabı göster" -> sonuç ve sıralama aynı ekranda -> "Sonraki soru" (son soruda "Podyumu göster"). Herkes cevap verse bile soru açık kalır. Oyunculara doğru/yanlış bilgisi ancak "Cevabı göster"den sonra gider.
 - **Süre kontrolü:** "⏸ Süreyi durdur / ▶ Devam" (süre sunucuda dondurulur, oyuncu ekranları da durur; durmuşken cevap verilebilir), "+10 sn" ve "Süreyi bitir". Hız puanı yalnızca etkin (durmamış) süreye göre hesaplanır.
 - **Kısayollar (host):** Boşluk veya → = sonraki adım, P = duraklat/devam, H = ipucu göster.
-- **Lobi seçeneği:** "Sıralamayı her sorudan sonra göster" (varsayılan açık). Kapalıysa "Cevabı göster"den sonra doğrudan "Sonraki soru" gelir; sıralama "Sıralama" düğmesiyle yine açılabilir.
+- **Sonuç + sıralama:** "Cevabı göster"e basınca host ekranında doğru cevap, seçenek başına cevap sayısı, varsa cevap görseli ve ilk 10 sıralama (puan, bu sorudan kazanılan +puan ve sıra değişimi ▲▼) birlikte görünür; ayrı bir sıralama adımı yoktur. Aynı anda her telefonda kişinin kendi sonucu (doğru/yanlış, puan, doğru cevap) ile ilk 5 ve kendi sırası gösterilir (ilk 5 dışındaysa "… 37. Sen" satırı). Sunucu oyunculara tüm listeyi göndermez.
 - **Bölümler:** soruya `section` (editörde "Bölüm") yazılırsa, bölüm bir önceki sorudan farklıysa önce tam ekran bölüm kartı çıkar (oyuncular "Yeni bölüm: X" görür); host tıklayınca soru başlar. Bölümü boş bırakılan soru önceki bölümden sayılır.
 - **İpucu:** `hint` alanı dolu sorularda host "💡 İpucu göster" ile ipucunu host ekranına ve oyunculara yayınlar.
 - **Büyük metin/emoji:** `display` (en fazla 60 karakter) host ekranında ve telefonlarda çok büyük, ortalanmış gösterilir. Telefonlarda soru metni yoktur; `display` bulmacanın kendisi olduğu için gösterilir. Telefonda cevap düğmelerinde seçenek metni de yazar.
@@ -91,7 +91,7 @@ npm install
 npm start
 HOST_PASSWORD=parolaniz node scripts/loadtest.js http://localhost:3000 100
 ```
-Sahte oyuncular PIN ile katılır, tüm soruları rastgele cevaplar; script host gibi davranıp her adımda (bölüm kartı, süreyi bitir, cevabı göster, sıralama, sonraki) ilerletir ve özet (başarı, gecikme) yazdırır. Belirli bir quiz için `QUIZ="Etkinlik"` ortam değişkeni kullanılabilir.
+Sahte oyuncular PIN ile katılır, tüm soruları rastgele cevaplar; script host gibi davranıp her adımda (bölüm kartı, süreyi bitir, cevabı göster, sonraki) ilerletir ve özet (başarı, gecikme) yazdırır. Belirli bir quiz için `QUIZ="Etkinlik"` ortam değişkeni kullanılabilir.
 
 ### Kapasite ayarları
 Büyük etkinlikler (300+ oyuncu) için ortam değişkenleri:

@@ -404,7 +404,9 @@ function sendQuestion(game, idx) {
   game.answers = new Map();
   game.hintShown = false;
   game.paused = false;
+  const before = ranking(game);
   for (const p of game.players.values()) { p.last = null; p.lastEnd = null; }
+  if (idx > 0) for (const r of before) { const pl = game.players.get(r.key); if (pl) pl.rankBefore = r.rank; }
   const mem = currentMemorize(game);
   if (mem) {
     game.state = 'memorize';
@@ -443,29 +445,31 @@ function revealAnswer(game) {
   for (const a of game.answers.values()) dist[a.choice]++;
   const rank = ranking(game);
   const byKey = new Map(rank.map(r => [r.key, r]));
+  const withMove = (r) => {
+    const pl = game.players.get(r.key);
+    const gain = pl && pl.last ? pl.last.points : 0;
+    const delta = pl && game.qIndex > 0 && pl.rankBefore ? pl.rankBefore - r.rank : 0;
+    return { name: r.name, score: r.score, rank: r.rank, gain, delta };
+  };
+  const top5 = rank.slice(0, 5).map(r => ({ name: r.name, score: r.score, rank: r.rank }));
   for (const p of game.players.values()) {
     const last = p.last || { answered: false, correct: false, points: 0 };
     if (!last.answered) p.streak = 0; // skipping a question breaks the streak
     p.lastEnd = {
       correct: q.correct, correctText: q.options[q.correct], answered: last.answered, wasCorrect: last.correct, points: last.points,
-      score: p.score, rank: byKey.get(p.key).rank, total: rank.length, streak: p.streak,
+      score: p.score, rank: byKey.get(p.key).rank, total: rank.length, streak: p.streak, top: top5,
     };
     if (p.connected) io.to(p.sid).emit('question:end', p.lastEnd);
   }
-  io.to(game.hostId).emit('question:results', {
+  game.lastResults = {
     correct: q.correct, distribution: dist, options: q.options, text: q.text,
     revealImage: q.revealImage ? `/img/${game.pin}/${game.qIndex}?reveal=1` : '',
-    last: game.qIndex === game.quiz.questions.length - 1, showLb: game.showLb,
-  });
+    last: game.qIndex === game.quiz.questions.length - 1,
+    top: rank.slice(0, 10).map(withMove), total: rank.length,
+  };
+  if (game.hostId) io.to(game.hostId).emit('question:results', game.lastResults);
 }
 
-function showLeaderboard(game) {
-  game.state = 'leaderboard';
-  io.to(game.hostId).emit('leaderboard', {
-    top: ranking(game).slice(0, 10).map(({ name, score, rank }) => ({ name, score, rank })),
-    last: game.qIndex === game.quiz.questions.length - 1,
-  });
-}
 function advance(game) {
   if (game.qIndex >= game.quiz.questions.length - 1) finish(game);
   else goToQuestion(game, game.qIndex + 1);
@@ -643,7 +647,7 @@ io.on('connection', (socket) => {
     if (mine >= MAX_GAMES_PER_IP) return cb({ ok: false, error: 'Aynı anda en fazla 3 oyun açabilirsin.' });
     const game = {
       pin: newPin(), hostId: socket.id, hostKey: crypto.randomBytes(16).toString('hex'), ip, quiz, players: new Map(),
-      state: 'lobby', qIndex: -1, nextIndex: -1, answers: new Map(), timer: null, showLb: true, revealed: new Set(),
+      state: 'lobby', qIndex: -1, nextIndex: -1, answers: new Map(), timer: null, revealed: new Set(),
       qTotal: 0, activeBefore: 0, runStart: 0, paused: false, memEnd: 0, hintShown: false, card: null, lastNext: 0,
       lobbyT: null, progT: null, hostGoneT: null, pAdd: [], pDel: [], banned: new Set(),
     };
@@ -651,7 +655,7 @@ io.on('connection', (socket) => {
     socket.data.gamePin = game.pin;
     socket.data.role = 'host';
     socket.join(room(game));
-    cb({ ok: true, showLb: true, pin: game.pin, hostKey: game.hostKey, title: quiz.title, total: quiz.questions.length });
+    cb({ ok: true, pin: game.pin, hostKey: game.hostKey, title: quiz.title, total: quiz.questions.length });
   });
 
   socket.on('game:start', () => {
@@ -667,15 +671,9 @@ io.on('connection', (socket) => {
     const game = games.get(socket.data.gamePin);
     return game && game.hostId === socket.id ? game : null;
   };
-  socket.on('game:settings', (d) => {
-    const game = hostGame();
-    if (!game || game.state !== 'lobby' || !d || typeof d !== 'object') return;
-    game.showLb = d.showLb !== false;
-  });
-
-  // host-only "next step": section card -> question -> (time up) -> reveal -> leaderboard -> next question / final. Nothing advances automatically.
+  // host-only "next step": section card -> question -> (time up) -> reveal (results + leaderboard) -> next question / final. Nothing advances automatically.
   // the client may say which screen it is looking at ({ from }); a stale or doubled click for an old screen is ignored
-  const SCREEN = { lb: 'leaderboard' };
+  const SCREEN = {};
   socket.on('game:next', (d) => {
     const game = hostGame();
     if (!game) return;
@@ -688,13 +686,8 @@ io.on('connection', (socket) => {
       case 'memorize': openQuestion(game); break;
       case 'question': lockQuestion(game); break;
       case 'locked': revealAnswer(game); break;
-      case 'results': if (game.showLb) showLeaderboard(game); else advance(game); break;
-      case 'leaderboard': advance(game); break;
+      case 'results': advance(game); break;
     }
-  });
-  socket.on('game:leaderboard', () => {
-    const game = hostGame();
-    if (game && game.state === 'results') showLeaderboard(game);
   });
   socket.on('game:pause', () => {
     const game = hostGame();
@@ -763,7 +756,7 @@ io.on('connection', (socket) => {
     } else {
       if (game.state !== 'lobby') return cb({ ok: false, error: 'Oyun zaten başladı.' });
       if (game.players.size >= MAX_PLAYERS) return cb({ ok: false, error: 'Oyun dolu.' });
-      p = { key, name, token: crypto.randomBytes(24).toString('hex'), sid: socket.id, connected: true, score: 0, streak: 0, last: null, lastEnd: null };
+      p = { key, name, token: crypto.randomBytes(24).toString('hex'), sid: socket.id, connected: true, score: 0, streak: 0, last: null, lastEnd: null, rankBefore: 0 };
       game.players.set(key, p);
       queueLobby(game, name, null);
     }
@@ -784,7 +777,7 @@ io.on('connection', (socket) => {
       if (game.hintShown) s.emit('question:hint', { text: game.quiz.questions[game.qIndex].hint });
       queueProgress(game);
     } else if (st === 'locked') s.emit('question:locked', { answered: answeredConnected(game), total: connectedCount(game) });
-    else if (st === 'results' || st === 'leaderboard') {
+    else if (st === 'results') {
       if (p.lastEnd) s.emit('question:end', p.lastEnd);
     } else if (st === 'final') s.emit('game:final', finalFor(p, ranking(game)));
   }
@@ -864,21 +857,14 @@ io.on('connection', (socket) => {
   function resendHost(game) {
     const st = game.state, h = game.hostId;
     if (st === 'section') return io.to(h).emit('section:card', game.card);
-    if (st === 'leaderboard') return showLeaderboard(game);
     if (st === 'final') return finish(game);
     if (st === 'lobby') return;
     const q = game.quiz.questions[game.qIndex];
     io.to(h).emit('question:start', hostPayload(game));
     if (st === 'locked') io.to(h).emit('question:locked', { answered: answeredConnected(game), total: connectedCount(game) });
     else if (st === 'results') {
-      const dist = q.options.map(() => 0);
-      for (const a of game.answers.values()) dist[a.choice]++;
       io.to(h).emit('question:locked', { answered: answeredConnected(game), total: connectedCount(game) });
-      io.to(h).emit('question:results', {
-        correct: q.correct, distribution: dist, options: q.options, text: q.text,
-        revealImage: q.revealImage ? `/img/${game.pin}/${game.qIndex}?reveal=1` : '',
-        last: game.qIndex === game.quiz.questions.length - 1, showLb: game.showLb,
-      });
+      if (game.lastResults) io.to(h).emit('question:results', game.lastResults);
     } else queueProgress(game);
   }
 });

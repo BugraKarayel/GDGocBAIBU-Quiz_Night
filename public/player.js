@@ -11,7 +11,7 @@ let myToken = null, joined = false, myPin = null, myName = null, myScore = 0, qT
 
 function show(id) {
   VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id));
-  document.body.classList.toggle('inq', id === 'v-question');
+  document.body.classList.toggle('inq', id === 'v-question' || id === 'v-result');
 }
 
 // pin from ?pin=123456
@@ -158,19 +158,36 @@ function setFeedback(ok, points, streak, extra) {
   if (extra) $('fbInfo').textContent = extra;
 }
 
+function renderPlb(r) {
+  const ol = $('plb'); ol.innerHTML = '';
+  const row = (rank, name, score, me, gap) => {
+    const li = document.createElement('li');
+    if (me) li.className = 'me';
+    if (gap) li.classList.add('gap');
+    const a = document.createElement('span'); a.textContent = (gap ? '… ' : '') + rank + '. ' + (me ? 'Sen' : name);
+    const b = document.createElement('span'); b.textContent = score;
+    li.append(a, b); ol.appendChild(li);
+  };
+  const top = r.top || [];
+  top.forEach(p => row(p.rank, p.name, p.score, p.rank === r.rank, false));
+  if (r.rank > top.length && top.length) row(r.rank, myName, r.score, true, r.rank > top.length + 1);
+}
+
 socket.on('question:end', (r) => {
   stopPlayerAudio();
   myScore = r.score;
   const fb = $('fb');
-  const rankTxt = `Sıran: ${r.rank}. / ${r.total}  •  Toplam: ${r.score} puan`;
+  const info = (r.correctText ? 'Doğru cevap: ' + r.correctText : '');
   if (!r.answered) {
     fb.className = 'fb neutral';
     $('fbTitle').textContent = 'Süre doldu ⏰';
     $('fbPts').textContent = '+0';
-    $('fbInfo').textContent = (r.correctText ? 'Doğru cevap: ' + r.correctText + ' • ' : '') + rankTxt;
+    $('fbInfo').textContent = info;
   } else {
-    setFeedback(r.wasCorrect, r.points, r.streak, (r.correctText ? 'Doğru cevap: ' + r.correctText + ' • ' : '') + rankTxt);
+    setFeedback(r.wasCorrect, r.points, r.streak, info + (r.wasCorrect && r.streak > 1 ? ` • 🔥 ${r.streak} seri` : ''));
   }
+  $('fbRank').textContent = `Sıran: ${r.rank}. / ${r.total} • Toplam: ${r.score} puan`;
+  renderPlb(r);
   show('v-result');
 });
 

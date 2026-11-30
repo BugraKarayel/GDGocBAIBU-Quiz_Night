@@ -1,14 +1,14 @@
 const socket = io();
 const $ = (id) => document.getElementById(id);
 const SHAPES = ['▲', '◆', '●', '■'];
-const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-section', 'v-question', 'v-lb', 'v-final'];
+const VIEWS = ['v-list', 'v-edit', 'v-lobby', 'v-section', 'v-question', 'v-final'];
 let hostKey = '', gamePin = '';
 const GAME_KEY = 'qn-host-game';
 function gameSave() { try { if (gamePin) sessionStorage.setItem(GAME_KEY, JSON.stringify({ pin: gamePin, hostKey })); else sessionStorage.removeItem(GAME_KEY); } catch (e) {} }
 function gameLoad() { try { return JSON.parse(sessionStorage.getItem(GAME_KEY) || 'null'); } catch (e) { return null; } }
 let authed = false, quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
 
-function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); }
+function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); if (id !== 'v-question') document.body.classList.remove('hres'); }
 function flash(msg) { $('err').textContent = msg || ''; if (msg) setTimeout(() => { if ($('err').textContent === msg) $('err').textContent = ''; }, 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
@@ -315,8 +315,8 @@ async function saveWithImages(clean, srcs) {
 }
 
 // ---------- game ----------
-let showLb = true, hasHint = false, hs = { end: 0, left: 0, paused: false };
-const STEPS = ['section', 'memorize', 'question', 'locked', 'results', 'lb'];
+let hasHint = false, hs = { end: 0, left: 0, paused: false };
+const STEPS = ['section', 'memorize', 'question', 'locked', 'results'];
 function createGame(id) {
   socket.emit('game:create', id, (res) => {
     if (!res.ok) return flash(res.error);
@@ -324,7 +324,6 @@ function createGame(id) {
     $('lobbyTitle').textContent = res.title;
     $('pin').textContent = res.pin;
     $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
-    $('optLb').checked = true; showLb = true;
     lobbyNames.clear(); renderLobby(0);
     $('startBtn').disabled = true;
     show('v-lobby');
@@ -346,14 +345,11 @@ socket.on('lobby:update', (d) => {
   d.added.forEach(n => lobbyNames.add(n));
   renderLobby(d.count);
 });
-$('optLb').onchange = () => { showLb = $('optLb').checked; socket.emit('game:settings', { showLb }); };
-$('startBtn').onclick = () => { showLb = $('optLb').checked; socket.emit('game:settings', { showLb }); socket.emit('game:start'); };
+$('startBtn').onclick = () => socket.emit('game:start');
 $('cancelGame').onclick = () => { stopHostAudio(); socket.emit('game:end'); phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
 const nextStep = () => socket.emit('game:next', { from: phase }); // phase tells the server which screen we saw
 $('nextBtn').onclick = () => { nextStep(); $('nextBtn').blur(); };
-$('lbNext').onclick = nextStep;
 $('secStart').onclick = nextStep;
-$('lbBtn').onclick = () => { socket.emit('game:leaderboard'); $('lbBtn').blur(); };
 $('pauseBtn').onclick = () => { socket.emit('game:pause'); $('pauseBtn').blur(); };
 $('plusBtn').onclick = () => { socket.emit('game:addTime'); $('plusBtn').blur(); };
 $('hintBtn').onclick = () => { socket.emit('game:hint'); $('hintBtn').blur(); };
@@ -377,10 +373,17 @@ function updateNext(last) {
   if (phase === 'memorize') b.textContent = 'Ezberi geç';
   else if (phase === 'question') b.textContent = 'Süreyi bitir';
   else if (phase === 'locked') b.textContent = 'Cevabı göster';
-  else if (phase === 'results') b.textContent = showLb ? 'Sıralama' : (last ? 'Podyumu göster' : 'Sonraki soru');
-  $('lbBtn').classList.toggle('hidden', !(phase === 'results' && !showLb));
+  else if (phase === 'results') b.textContent = last ? 'Podyumu göster' : 'Sonraki soru';
 }
 let lastQ = false;
+
+// results screen: answer + leaderboard together (compact two-column layout)
+function setResultsMode(on) {
+  $('v-question').classList.toggle('res', on);
+  document.body.classList.toggle('hres', on);
+  $('resLb').classList.toggle('hidden', !on);
+  if (!on) { $('lb').innerHTML = ''; }
+}
 
 // host clock: counts down the question time; frozen while paused
 function renderPause() {
@@ -431,7 +434,7 @@ socket.on('question:start', (q) => {
   $('hqReveal').classList.add('hidden'); $('hqReveal').removeAttribute('src');
   startHostAudio(q);
   $('answered').textContent = '0';
-  $('barsBox').classList.add('hidden');
+  setResultsMode(false);
   lastQ = q.index === q.total - 1;
   if (q.memorize) {
     phase = 'memorize';
@@ -499,24 +502,26 @@ socket.on('question:progress', (p) => {
 socket.on('question:results', (r) => {
   stopHostAudio();
   phase = 'results';
-  showLb = r.showLb !== false;
   clearInterval(cdTimer);
   $('cd').textContent = ''; $('cd').classList.remove('paused');
   setStatus('');
-  const max = Math.max(1, ...r.distribution);
-  const bars = $('bars'); bars.innerHTML = '';
-  r.options.forEach((o, i) => {
-    const b = el('div', 'bar' + (i === r.correct ? '' : ' dim'));
-    const cnt = el('span', null, r.distribution[i]);
-    const col = el('div', 'opt' + i); col.style.height = (r.distribution[i] / max * 150) + 'px';
-    b.append(cnt, col, el('span', 'shape', SHAPES[i]));
-    bars.appendChild(b);
+  setResultsMode(true);
+  document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => {
+    d.classList.toggle('dim', i !== r.correct);
+    d.classList.toggle('right', i === r.correct);
+    d.querySelectorAll('.cnt').forEach(x => x.remove());
+    d.appendChild(el('span', 'cnt', String(r.distribution[i])));
   });
-  document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => d.classList.toggle('dim', i !== r.correct));
-  document.querySelectorAll('#hqOpts .hopt')[r.correct].classList.add('right');
-  $('barsBox').classList.remove('hidden');
   const rv = $('hqReveal');
   if (r.revealImage) { rv.src = r.revealImage; rv.classList.remove('hidden'); } else { rv.classList.add('hidden'); rv.removeAttribute('src'); }
+  const ol = $('lb'); ol.innerHTML = '';
+  r.top.forEach(p => {
+    const li = el('li');
+    const mv = p.delta > 0 ? '▲' + p.delta : p.delta < 0 ? '▼' + (-p.delta) : '–';
+    li.append(el('span', 'rk', String(p.rank)), el('span', 'nm', p.name), el('span', 'gain', p.gain ? '+' + p.gain : ''),
+      el('span', 'mv ' + (p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : 'same'), mv), el('span', 'sc', String(p.score)));
+    ol.appendChild(li);
+  });
   lastQ = !!r.last;
   updateNext(lastQ);
 });
@@ -528,15 +533,6 @@ socket.on('section:card', (c) => {
   $('secTitle').textContent = c.title;
   $('secInfo').textContent = `Soru ${c.index + 1}/${c.total}`;
   show('v-section');
-});
-
-socket.on('leaderboard', (d) => {
-  stopHostAudio();
-  phase = 'lb';
-  const ol = $('lb'); ol.innerHTML = '';
-  d.top.forEach(p => { const li = el('li'); li.append(el('span', null, `${p.rank}. ${p.name}`), el('span', null, `${p.score}`)); ol.appendChild(li); });
-  $('lbNext').textContent = d.last ? 'Podyumu Göster' : 'Sonraki Soru';
-  show('v-lb');
 });
 
 socket.on('game:final', (d) => {
