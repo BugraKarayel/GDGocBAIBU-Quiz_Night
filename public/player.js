@@ -5,12 +5,12 @@ const tokKey = (pin, name) => 'qn:' + pin + ':' + name.toLocaleLowerCase('tr');
 const getTok = (pin, name) => { try { return sessionStorage.getItem(tokKey(pin, name)) || undefined; } catch (e) { return undefined; } };
 const setTok = (pin, name, t) => { try { sessionStorage.setItem(tokKey(pin, name), t); } catch (e) {} };
 document.querySelectorAll('.reload').forEach(b => b.onclick = () => location.reload());
-const VIEWS = ['v-join', 'v-lobby', 'v-question', 'v-wait', 'v-result', 'v-final', 'v-ended'];
+const VIEWS = ['v-join', 'v-lobby', 'v-section', 'v-question', 'v-wait', 'v-result', 'v-final', 'v-ended'];
 let myToken = null, joined = false, myPin = null, myName = null, myScore = 0, qTimer = null;
 
 function show(id) {
   VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id));
-  if (id === 'v-question') $(id).style.display = 'flex';
+  document.body.classList.toggle('inq', id === 'v-question');
 }
 
 // pin from ?pin=123456
@@ -52,42 +52,100 @@ function startPlayerAudio(q) {
 }
 $('audioBtn').onclick = () => { pAudio.play().then(() => $('audioBtn').classList.add('hidden')).catch(() => {}); };
 
-socket.on('question:start', (q) => {
-  startPlayerAudio(q);
-  myScore = myScore || 0;
-  $('qNum').textContent = `Soru ${q.index + 1}/${q.total}`;
-  $('qScore').textContent = `${myScore} puan`;
-  const img = $('qImg');
-  if (q.image && q.imageUrl) { img.src = q.imageUrl; img.classList.remove('hidden'); }
-  else { img.classList.add('hidden'); img.removeAttribute('src'); }
+let curImgMemorize = false, myChoiceText = '';
+function buildAnswers(q) {
   const box = $('answers');
   box.innerHTML = '';
   box.className = 'answers n' + q.count;
   for (let i = 0; i < q.count; i++) {
     const b = document.createElement('button');
     b.className = 'ans opt' + i;
-    b.textContent = SHAPES[i];
-    b.setAttribute('aria-label', 'Seçenek ' + (i + 1));
+    const sh = document.createElement('span'); sh.className = 'ashape'; sh.textContent = SHAPES[i];
+    const tx = document.createElement('span'); tx.className = 'atext'; tx.textContent = (q.options && q.options[i]) || '';
+    b.append(sh, tx);
+    b.setAttribute('aria-label', 'Seçenek ' + (i + 1) + ': ' + tx.textContent);
     b.onclick = () => {
+      myChoiceText = tx.textContent;
       socket.emit('player:answer', i);
-      show('v-wait');
+      waitAnswered();
     };
     box.appendChild(b);
   }
+}
+function showWait(title, msg) { $('waitTitle').textContent = title; $('waitMsg').textContent = msg; show('v-wait'); }
+function waitAnswered() {
+  showWait('Cevabın alındı', (myChoiceText ? 'Seçtiğin: ' + myChoiceText + '. ' : '') + 'Süre bitince host cevabı açıklayacak...');
+}
+// progress bar follows the server clock; stays frozen while the host pauses
+function setTimerBar(t) {
   const fill = $('timerFill');
+  const frac = Math.max(0, Math.min(1, t.remainingMs / t.totalMs));
   fill.style.transition = 'none';
-  fill.style.transform = 'scaleX(1)';
+  fill.style.transform = 'scaleX(' + frac + ')';
   void fill.offsetWidth;
-  fill.style.transition = `transform ${q.time}s linear`;
-  fill.style.transform = 'scaleX(0)';
+  if (!t.paused && t.remainingMs > 0) {
+    fill.style.transition = 'transform ' + (t.remainingMs / 1000) + 's linear';
+    fill.style.transform = 'scaleX(0)';
+  }
+  $('pauseNote').classList.toggle('hidden', !t.paused);
+}
+function openQuestionUi(q) {
+  $('qMem').classList.add('hidden');
+  if (curImgMemorize) { $('qImg').classList.add('hidden'); $('qImg').removeAttribute('src'); }
+  buildAnswers(q);
+  $('answers').classList.remove('hidden');
+  setTimerBar(q);
+}
+socket.on('question:start', (q) => {
+  startPlayerAudio(q);
+  myScore = myScore || 0;
+  myChoiceText = '';
+  $('qNum').textContent = 'Soru ' + (q.index + 1) + '/' + q.total + (q.section ? ' · ' + q.section : '');
+  $('qScore').textContent = myScore + ' puan';
+  const dp = $('qDisplay');
+  if (q.display) { dp.textContent = q.display; dp.classList.remove('hidden'); } else { dp.textContent = ''; dp.classList.add('hidden'); }
+  $('qHint').classList.add('hidden'); $('qHint').textContent = '';
+  const img = $('qImg');
+  if (q.image && q.imageUrl) { img.src = q.imageUrl; img.classList.remove('hidden'); }
+  else { img.classList.add('hidden'); img.removeAttribute('src'); }
+  curImgMemorize = !!q.memorize;
+  clearInterval(qTimer);
+  if (q.memorize) {
+    // memory round: image shown, answers closed until the memorize time is over
+    $('answers').innerHTML = ''; $('answers').classList.add('hidden');
+    const fill = $('timerFill'); fill.style.transition = 'none'; fill.style.transform = 'scaleX(1)'; void fill.offsetWidth;
+    fill.style.transition = 'transform ' + q.memorize + 's linear'; fill.style.transform = 'scaleX(0)';
+    $('pauseNote').classList.add('hidden');
+    const mm = $('qMem'); mm.classList.remove('hidden');
+    const end = Date.now() + q.memorize * 1000;
+    const tick = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); mm.textContent = '👀 Görseli aklında tut! ' + s; if (s <= 0) clearInterval(qTimer); };
+    tick(); qTimer = setInterval(tick, 250);
+  } else {
+    $('qMem').classList.add('hidden');
+    buildAnswers(q);
+    $('answers').classList.remove('hidden');
+    setTimerBar(q);
+  }
   show('v-question');
+});
+socket.on('question:open', (q) => { clearInterval(qTimer); openQuestionUi(q); show('v-question'); });
+socket.on('timer:sync', (t) => { if (!$('v-question').classList.contains('hidden')) setTimerBar(t); });
+socket.on('question:hint', (h) => {
+  const e = $('qHint'); e.textContent = '💡 ' + h.text; e.classList.remove('hidden');
+});
+socket.on('question:locked', () => {
+  clearInterval(qTimer); stopPlayerAudio();
+  showWait('Süre doldu ⏰', 'Cevap host tarafından açıklanacak...');
+});
+socket.on('section:card', (c) => {
+  stopPlayerAudio();
+  $('secTitle').textContent = c.title;
+  show('v-section');
 });
 
 socket.on('answer:ack', (a) => {
-  myScore = a.score;
-  // instant feedback
-  setFeedback(a.correct, a.points, a.streak, null);
-  show('v-result');
+  if (a && a.choice !== undefined && !myChoiceText) myChoiceText = '';
+  waitAnswered();
 });
 
 function setFeedback(ok, points, streak, extra) {
@@ -108,9 +166,9 @@ socket.on('question:end', (r) => {
     fb.className = 'fb neutral';
     $('fbTitle').textContent = 'Süre doldu ⏰';
     $('fbPts').textContent = '+0';
-    $('fbInfo').textContent = rankTxt;
+    $('fbInfo').textContent = (r.correctText ? 'Doğru cevap: ' + r.correctText + ' • ' : '') + rankTxt;
   } else {
-    setFeedback(r.wasCorrect, r.points, r.streak, rankTxt);
+    setFeedback(r.wasCorrect, r.points, r.streak, (r.correctText ? 'Doğru cevap: ' + r.correctText + ' • ' : '') + rankTxt);
   }
   show('v-result');
 });

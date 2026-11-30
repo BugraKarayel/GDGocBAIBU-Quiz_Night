@@ -1,10 +1,13 @@
 // Host parolası için HOST_PASSWORD ortam değişkenini ayarlayın (localhost'ta parolasız sunucuda gerekmez).
-// Kullanım: node scripts/loadtest.js [sunucuUrl] [oyuncuSayisi]
+// Kullanım: node scripts/loadtest.js [sunucuUrl] [oyuncuSayisi]   (QUIZ=<başlıkta geçen metin> ile belirli quiz seçilir)
 // Bir oyun oluşturur, N sahte oyuncuyu kademeli katar, katılanlara tüm soruları rastgele cevaplatır.
+// Host akışı elle ilerler: bölüm kartı -> (ezber) -> süreyi bitir -> cevabı göster -> sıralama -> sonraki; script host gibi her adımda game:next yollar.
 const { io } = require('socket.io-client');
 const URL = process.argv[2] || 'http://localhost:3000';
 const N = parseInt(process.argv[3], 10) || 100;
-const BATCH = 50, BATCH_GAP = 300, TOTAL_TIMEOUT = 120000;
+const BATCH = 50, BATCH_GAP = 300;
+let TOTAL_TIMEOUT = 120000;
+const STEP_GAP = 400; // sunucu 250 ms'den sık game:next isteklerini yok sayar
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const emit = (s, ev, d, ms = 15000) => new Promise(r => {
   const t = setTimeout(() => r({ ok: false, error: 'zaman aşımı (' + ev + ')' }), ms);
@@ -19,27 +22,34 @@ const connect = (ms = 15000) => new Promise((resolve, reject) => {
 
 (async () => {
   const t0 = Date.now();
-  const deadline = t0 + TOTAL_TIMEOUT;
-  const failures = {};
+    const failures = {};
   const fail = (why) => { failures[why] = (failures[why] || 0) + 1; };
   let host;
   try { host = await connect(); } catch (e) { console.log('Host bağlanamadı:', e.message); process.exit(1); }
   const auth = await emit(host, 'host:auth', process.env.HOST_PASSWORD || '');
   if (!auth.ok) { console.log('Host doğrulanamadı:', auth.error); process.exit(1); }
+  let deadline = 0;
   const quizzes = await emit(host, 'quiz:list', null);
   if (!Array.isArray(quizzes) || !quizzes.length) { console.log('Quiz bulunamadı'); process.exit(1); }
-  const game = await emit(host, 'game:create', quizzes[0].id);
+  const pick = process.env.QUIZ ? quizzes.find(q => q.title.includes(process.env.QUIZ)) : quizzes[0];
+  if (!pick) { console.log('Quiz bulunamadı:', process.env.QUIZ); process.exit(1); }
+  TOTAL_TIMEOUT = 60000 + pick.count * 8000;
+  const game = await emit(host, 'game:create', pick.id);
   if (!game.pin) { console.log('Oyun oluşturulamadı:', game.error); process.exit(1); }
   console.log('PIN:', game.pin, '| quiz:', game.title, '| hedef oyuncu:', N);
 
-  let answers = 0, acks = 0, ends = 0, finals = 0;
+  let answers = 0, acks = 0, ends = 0, finals = 0, memQ = 0, cards = 0;
   const lat = [], players = [];
   const joinOne = async (i) => {
     let s;
     try { s = await connect(); } catch (e) { return fail(e.message); }
-    s.on('question:start', (q) => {
-      setTimeout(() => { const sent = Date.now(); answers++; s.once('answer:ack', () => { acks++; lat.push(Date.now() - sent); }); s.emit('player:answer', Math.floor(Math.random() * q.count)); }, Math.random() * 1500);
-    });
+    const answer = (count) => {
+      setTimeout(() => { const sent = Date.now(); answers++; s.once('answer:ack', () => { acks++; lat.push(Date.now() - sent); }); s.emit('player:answer', Math.floor(Math.random() * count)); }, Math.random() * 1500);
+    };
+    // ezber sorularında cevap, ezber bitip question:open gelince verilir
+    s.on('question:start', (q) => { if (q.memorize) memQ++; else answer(q.count); });
+    s.on('question:open', (q) => answer(q.count));
+    s.on('section:card', () => cards++);
     s.on('question:end', () => ends++);
     s.on('game:final', () => finals++);
     const res = await emit(s, 'player:join', { pin: game.pin, name: 'Bot' + i });
@@ -56,21 +66,34 @@ const connect = (ms = 15000) => new Promise((resolve, reject) => {
   Object.entries(failures).forEach(([k, v]) => console.log(`  - ${v} x ${k}`));
   if (!joined) { console.log('Hiç oyuncu katılamadı.'); host.close(); process.exit(1); }
 
-  let lbTop = 0, results = 0;
-  host.on('leaderboard', (d) => { lbTop = d.top.length; setTimeout(() => host.emit('game:next'), 100); });
-  host.on('question:results', () => { results++; setTimeout(() => host.emit('game:next'), 100); });
+  let lbTop = 0, results = 0, hostCards = 0, locked = 0, hstate = 'idle', qTimer = null;
+  const step = (why) => setTimeout(() => host.emit('game:next'), STEP_GAP);
+  const questionOpen = () => {
+    hstate = 'question';
+    clearTimeout(qTimer);
+    qTimer = setTimeout(() => { if (hstate === 'question') { hstate = 'locking'; host.emit('game:next'); } }, 8000); // güvenlik: cevaplar gelmezse süreyi host bitirir
+  };
+  host.on('section:card', () => { hostCards++; hstate = 'section'; step(); });
+  host.on('question:start', (q) => { if (q.memorize) { hstate = 'memorize'; step(); } else questionOpen(); });
+  host.on('question:open', () => questionOpen());
+  host.on('question:progress', (p) => { if (hstate === 'question' && p.answered >= p.total) { hstate = 'locking'; step(); } });
+  host.on('question:locked', () => { locked++; clearTimeout(qTimer); hstate = 'locked'; step(); });
+  host.on('question:results', () => { results++; hstate = 'results'; step(); });
+  host.on('leaderboard', (d) => { lbTop = d.top.length; hstate = 'lb'; step(); });
   const done = new Promise(r => host.on('game:final', (d) => r(d)));
+  deadline = Date.now() + TOTAL_TIMEOUT;
   host.emit('game:start');
-  const fin = await Promise.race([done, wait(Math.max(1000, deadline - Date.now())).then(() => null)]);
+  const fin = await Promise.race([done, wait(TOTAL_TIMEOUT).then(() => null)]);
 
   await wait(800);
   lat.sort((a, b) => a - b);
   const p = (q) => lat[Math.floor(lat.length * q)] || 0;
   console.log(`Sonuç: ${fin ? 'OYUN TAMAMLANDI' : 'ZAMAN AŞIMI'} | toplam süre ${((Date.now() - t0) / 1000).toFixed(1)} sn`);
+  console.log(`Bölüm kartı (host/oyuncu): ${hostCards}/${cards} | ezber sorusu: ${memQ} | süre dolan: ${locked}`);
   console.log(`Soru sonucu: ${results} | cevap gönderilen: ${answers}, onaylanan: ${acks}, question:end alınan: ${ends}, final alan oyuncu: ${finals}/${joined}`);
   console.log(`Cevap onayı gecikmesi ms: p50=${p(0.5)} p95=${p(0.95)} max=${lat[lat.length - 1] || 0} | host leaderboard satırı: ${lbTop}`);
   if (fin) console.log('Podyum:', fin.ranking.slice(0, 3).map(r => `${r.name}:${r.score}`).join(', '));
-  const ok = !!fin && !failed && finals === joined && acks === answers;
+  const ok = !!fin && !failed && finals === joined && acks === answers && results === locked && (cards === hostCards * joined);
   console.log(ok ? 'DURUM: BAŞARILI' : 'DURUM: BAŞARISIZ');
   players.forEach(s => s.close()); host.close();
   process.exit(ok ? 0 : 1);

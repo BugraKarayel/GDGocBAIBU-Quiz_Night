@@ -67,19 +67,27 @@ const connPerIp = new Map();
 app.use(express.static(path.join(__dirname, 'public')));
 app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
 const imgBuf = new WeakMap(); // question object -> { type, buf }
+const revBuf = new WeakMap(); // question object -> { type, buf } (answer reveal image)
+function decodeImg(map, q, field) {
+  let d = map.get(q);
+  if (!d) {
+    const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(q[field]);
+    d = { type: m[1], buf: Buffer.from(m[2], 'base64') };
+    map.set(q, d);
+  }
+  return d;
+}
 app.get('/img/:pin/:q', (req, res) => {
   if (!hit('img:' + clientIp(req), 1200, 10000)) return res.status(429).end();
   const game = games.get(String(req.params.pin));
   const qi = /^\d{1,3}$/.test(req.params.q) ? parseInt(req.params.q, 10) : -1;
   if (!game || qi < 0 || qi > game.qIndex) return res.status(404).end();
   const q = game.quiz.questions[qi];
-  if (!q || !q.image) return res.status(404).end();
-  let d = imgBuf.get(q);
-  if (!d) {
-    const m = /^data:(image\/[a-z]+);base64,(.*)$/.exec(q.image);
-    d = { type: m[1], buf: Buffer.from(m[2], 'base64') };
-    imgBuf.set(q, d);
-  }
+  const reveal = req.query.reveal === '1';
+  // the reveal image is only served after the host revealed the answer of that question
+  if (reveal && !game.revealed.has(qi)) return res.status(404).end();
+  if (!q || !(reveal ? q.revealImage : q.image)) return res.status(404).end();
+  const d = reveal ? decodeImg(revBuf, q, 'revealImage') : decodeImg(imgBuf, q, 'image');
   res.setHeader('Content-Type', d.type);
   res.setHeader('Cache-Control', 'private, max-age=3600');
   res.setHeader('Content-Length', d.buf.length);
@@ -187,10 +195,23 @@ function sanitizeQuiz(q) {
     if (!Number.isFinite(points)) points = 1000;
     points = Math.min(100000, Math.max(0, Math.round(points)));
     const item = { text, options, correct, time, points };
+    const section = String(x.section || '').trim().slice(0, 60);
+    if (section) item.section = section;
+    const hint = String(x.hint || '').trim().slice(0, 200);
+    if (hint) item.hint = hint;
+    const display = String(x.display || '').trim().slice(0, 60);
+    if (display) item.display = display;
+    const mem = Math.min(60, Math.max(0, parseInt(x.memorizeSeconds, 10) || 0));
+    if (mem > 0) item.memorizeSeconds = mem;
     if (typeof x.image === 'string' && x.image.length <= MAX_IMG_LEN && IMG_RE.test(x.image)) {
       total += x.image.length;
       if (total > MAX_QUIZ_BYTES) return null;
       item.image = x.image;
+    }
+    if (typeof x.revealImage === 'string' && x.revealImage.length <= MAX_IMG_LEN && IMG_RE.test(x.revealImage)) {
+      total += x.revealImage.length;
+      if (total > MAX_QUIZ_BYTES) return null;
+      item.revealImage = x.revealImage;
     }
     if (typeof x.audio === 'string' && x.audio.length <= MAX_AUD_LEN && AUD_RE.test(x.audio)) {
       total += x.audio.length;
@@ -243,7 +264,7 @@ function queueProgress(game) {
   if (game.progT) return;
   game.progT = setTimeout(() => {
     game.progT = null;
-    if (game.state === 'question')
+    if (game.state === 'question' || game.state === 'locked')
       io.to(game.hostId).emit('question:progress', { answered: game.answers.size, total: connectedCount(game) });
   }, 200);
 }
@@ -265,28 +286,117 @@ function audioInfo(game, forHost) {
   if (forHost) return { audio: true, audioUrl: `/audio/${game.pin}/${game.qIndex}?k=${game.hostKey}`, playOnPlayers: !!q.playOnPlayers };
   return q.playOnPlayers ? { audio: true, audioUrl: `/audio/${game.pin}/${game.qIndex}` } : { audio: false };
 }
-function questionPayloadFor(game, remaining) {
+
+// section of question i; questions without a section continue the previous one
+function effSection(quiz, i) {
+  for (let k = Math.min(i, quiz.questions.length - 1); k >= 0; k--) if (quiz.questions[k].section) return quiz.questions[k].section;
+  return '';
+}
+const MAX_TOTAL_MS = 30 * 60 * 1000;
+// the question clock counts only active (unpaused) time
+function activeElapsed(game) {
+  return game.activeBefore + (game.paused ? 0 : Date.now() - game.runStart);
+}
+function remainingMs(game) { return Math.max(0, game.qTotal - activeElapsed(game)); }
+function timing(game) {
+  return { remainingMs: remainingMs(game), totalMs: game.qTotal, paused: game.paused, time: Math.max(1, Math.round(game.qTotal / 1000)) };
+}
+function syncTimer(game) { io.to(room(game)).emit('timer:sync', timing(game)); }
+function scheduleLock(game) {
+  clearTimeout(game.timer);
+  if (game.paused || game.state !== 'question') return;
+  game.timer = setTimeout(() => lockQuestion(game), remainingMs(game) + 300);
+}
+function currentMemorize(game) {
   const q = game.quiz.questions[game.qIndex];
-  return { index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, time: remaining, ...imgInfo(game), ...audioInfo(game, false) };
+  return q.image && q.memorizeSeconds > 0 ? q.memorizeSeconds : 0;
+}
+function openFields(game) {
+  const q = game.quiz.questions[game.qIndex];
+  return { text: q.text, options: q.options, count: q.options.length, points: q.points, ...timing(game) };
+}
+function memLeft(game) { return Math.max(1, Math.round((game.memEnd - Date.now()) / 1000)); }
+function playerPayload(game) {
+  const q = game.quiz.questions[game.qIndex];
+  const mem = game.state === 'memorize';
+  const out = {
+    index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, section: effSection(game.quiz, game.qIndex),
+    display: q.display || '', memorize: mem ? memLeft(game) : 0,
+    hasHint: !!q.hint, ...imgInfo(game), ...audioInfo(game, false),
+  };
+  if (!mem) { out.options = q.options; Object.assign(out, timing(game)); }
+  return out;
+}
+function hostPayload(game) {
+  const q = game.quiz.questions[game.qIndex];
+  const mem = game.state === 'memorize';
+  const out = {
+    index: game.qIndex, total: game.quiz.questions.length, section: effSection(game.quiz, game.qIndex), display: q.display || '',
+    hasHint: !!q.hint, memorize: mem ? memLeft(game) : 0,
+    ...imgInfo(game), ...audioInfo(game, true),
+  };
+  if (!mem) Object.assign(out, openFields(game));
+  return out;
 }
 
-function sendQuestion(game) {
-  const q = game.quiz.questions[game.qIndex];
+// section title card (shown before the first question of a new section)
+function goToQuestion(game, idx) {
+  const q = game.quiz.questions[idx];
+  if (q.section && q.section !== effSection(game.quiz, idx - 1)) {
+    game.state = 'section';
+    game.nextIndex = idx;
+    game.card = { title: q.section, index: idx, total: game.quiz.questions.length };
+    io.to(room(game)).emit('section:card', game.card);
+    return;
+  }
+  sendQuestion(game, idx);
+}
+function beginClock(game) {
   game.state = 'question';
+  game.qTotal = game.quiz.questions[game.qIndex].time * 1000;
+  game.activeBefore = 0; game.runStart = Date.now(); game.paused = false;
+  scheduleLock(game);
+}
+function sendQuestion(game, idx) {
+  clearTimeout(game.timer);
+  game.qIndex = idx;
   game.answers = new Map();
-  game.qStart = Date.now();
+  game.hintShown = false;
+  game.paused = false;
   for (const p of game.players.values()) { p.last = null; p.lastEnd = null; }
-  io.to(game.hostId).emit('question:start', {
-    index: game.qIndex, total: game.quiz.questions.length, text: q.text, options: q.options, time: q.time, points: q.points, ...imgInfo(game), ...audioInfo(game, true),
-  });
-  io.to(proom(game)).emit('question:start', questionPayloadFor(game, q.time));
-  game.timer = setTimeout(() => endQuestion(game), q.time * 1000 + 300);
+  const mem = currentMemorize(game);
+  if (mem) {
+    game.state = 'memorize';
+    game.memEnd = Date.now() + mem * 1000;
+    game.timer = setTimeout(() => openQuestion(game), mem * 1000);
+  } else beginClock(game);
+  io.to(game.hostId).emit('question:start', hostPayload(game));
+  io.to(proom(game)).emit('question:start', playerPayload(game));
+}
+// memorize phase over: clients hide the image, options appear, the clock starts
+function openQuestion(game) {
+  if (game.state !== 'memorize') return;
+  clearTimeout(game.timer);
+  beginClock(game);
+  const q = game.quiz.questions[game.qIndex];
+  io.to(game.hostId).emit('question:open', openFields(game));
+  io.to(proom(game)).emit('question:open', { options: q.options, count: q.options.length, ...timing(game) });
 }
 
-function endQuestion(game) {
+// time is up (or the host ended it): answers lock, nothing is revealed yet
+function lockQuestion(game) {
   if (game.state !== 'question') return;
   clearTimeout(game.timer);
+  game.state = 'locked';
+  game.paused = false;
+  io.to(room(game)).emit('question:locked', { answered: game.answers.size, total: connectedCount(game) });
+}
+
+// the host reveals the answer
+function revealAnswer(game) {
+  if (game.state !== 'locked') return;
   game.state = 'results';
+  game.revealed.add(game.qIndex);
   const q = game.quiz.questions[game.qIndex];
   const dist = q.options.map(() => 0);
   for (const a of game.answers.values()) dist[a.choice]++;
@@ -295,14 +405,15 @@ function endQuestion(game) {
   for (const p of game.players.values()) {
     const last = p.last || { answered: false, correct: false, points: 0 };
     p.lastEnd = {
-      correct: q.correct, answered: last.answered, wasCorrect: last.correct, points: last.points,
+      correct: q.correct, correctText: q.options[q.correct], answered: last.answered, wasCorrect: last.correct, points: last.points,
       score: p.score, rank: byKey.get(p.key).rank, total: rank.length, streak: p.streak,
     };
     if (p.connected) io.to(p.sid).emit('question:end', p.lastEnd);
   }
   io.to(game.hostId).emit('question:results', {
     correct: q.correct, distribution: dist, options: q.options, text: q.text,
-    last: game.qIndex === game.quiz.questions.length - 1,
+    revealImage: q.revealImage ? `/img/${game.pin}/${game.qIndex}?reveal=1` : '',
+    last: game.qIndex === game.quiz.questions.length - 1, showLb: game.showLb,
   });
 }
 
@@ -312,6 +423,10 @@ function showLeaderboard(game) {
     top: ranking(game).slice(0, 10).map(({ name, score, rank }) => ({ name, score, rank })),
     last: game.qIndex === game.quiz.questions.length - 1,
   });
+}
+function advance(game) {
+  if (game.qIndex >= game.quiz.questions.length - 1) finish(game);
+  else goToQuestion(game, game.qIndex + 1);
 }
 
 function finalFor(p, r) {
@@ -440,13 +555,17 @@ io.on('connection', (socket) => {
         let image;
         if (r.startsWith('ref:') && socket.data.imgs) { image = socket.data.imgs.get(r.slice(4)); used.push(r.slice(4)); }
         else if (r.startsWith('keep:') && old) { const oq = old.questions[parseInt(r.slice(5), 10)]; image = oq && oq.image; }
+        const rr = typeof x.revealImage === 'string' && x.revealImage.length < 40 ? x.revealImage : '';
+        let revealImage;
+        if (rr.startsWith('ref:') && socket.data.imgs) { revealImage = socket.data.imgs.get(rr.slice(4)); used.push(rr.slice(4)); }
+        else if (rr.startsWith('keep:') && old) { const oq = old.questions[parseInt(rr.slice(5), 10)]; revealImage = oq && oq.revealImage; }
         const ra = typeof x.audio === 'string' && x.audio.length < 40 ? x.audio : '';
         let audio;
         if (ra.startsWith('ref:') && socket.data.auds) { audio = socket.data.auds.get(ra.slice(4)); usedA.push(ra.slice(4)); }
         else if (ra.startsWith('keep:') && old) { const oq = old.questions[parseInt(ra.slice(5), 10)]; audio = oq && oq.audio; }
-        return { ...x, image, audio };
+        return { ...x, image, audio, revealImage };
       }) };
-      for (const u of used) socket.data.imgs.delete(u);
+      for (const u of used) if (socket.data.imgs) socket.data.imgs.delete(u);
       if (socket.data.auds) for (const u of usedA) socket.data.auds.delete(u);
     }
     const clean = sanitizeQuiz(quiz);
@@ -480,14 +599,15 @@ io.on('connection', (socket) => {
     if (mine >= MAX_GAMES_PER_IP) return cb({ ok: false, error: 'Aynı anda en fazla 3 oyun açabilirsin.' });
     const game = {
       pin: newPin(), hostId: socket.id, hostKey: crypto.randomBytes(16).toString('hex'), ip, quiz, players: new Map(),
-      state: 'lobby', qIndex: -1, answers: new Map(), qStart: 0, timer: null,
+      state: 'lobby', qIndex: -1, nextIndex: -1, answers: new Map(), timer: null, showLb: true, revealed: new Set(),
+      qTotal: 0, activeBefore: 0, runStart: 0, paused: false, memEnd: 0, hintShown: false, card: null, lastNext: 0,
       lobbyT: null, progT: null, pAdd: [], pDel: [],
     };
     games.set(game.pin, game);
     socket.data.gamePin = game.pin;
     socket.data.role = 'host';
     socket.join(room(game));
-    cb({ ok: true, pin: game.pin, hostKey: game.hostKey, title: quiz.title, total: quiz.questions.length });
+    cb({ ok: true, showLb: true, pin: game.pin, hostKey: game.hostKey, title: quiz.title, total: quiz.questions.length });
   });
 
   socket.on('game:start', () => {
@@ -495,21 +615,61 @@ io.on('connection', (socket) => {
     const game = games.get(socket.data.gamePin);
     if (!game || game.hostId !== socket.id || game.state !== 'lobby') return;
     if (game.players.size === 0) return socket.emit('error:msg', 'Başlamak için en az bir oyuncu gerekli.');
-    game.qIndex = 0;
-    sendQuestion(game);
+    goToQuestion(game, 0);
   });
 
-  // "next": question -> results -> leaderboard -> next question / final
-  socket.on('game:next', () => {
-    if (!socket.data.isHost) return;
+  const hostGame = () => {
+    if (!socket.data.isHost) return null;
     const game = games.get(socket.data.gamePin);
-    if (!game || game.hostId !== socket.id) return;
-    if (game.state === 'question') endQuestion(game);
-    else if (game.state === 'results') showLeaderboard(game);
-    else if (game.state === 'leaderboard') {
-      if (game.qIndex >= game.quiz.questions.length - 1) finish(game);
-      else { game.qIndex++; sendQuestion(game); }
+    return game && game.hostId === socket.id ? game : null;
+  };
+  socket.on('game:settings', (d) => {
+    const game = hostGame();
+    if (!game || game.state !== 'lobby' || !d || typeof d !== 'object') return;
+    game.showLb = d.showLb !== false;
+  });
+
+  // host-only "next step": section card -> question -> (time up) -> reveal -> leaderboard -> next question / final. Nothing advances automatically.
+  socket.on('game:next', () => {
+    const game = hostGame();
+    if (!game) return;
+    const now = Date.now();
+    if (now - game.lastNext < 250) return; // ignore double clicks / key repeat
+    game.lastNext = now;
+    switch (game.state) {
+      case 'section': sendQuestion(game, game.nextIndex); break;
+      case 'memorize': openQuestion(game); break;
+      case 'question': lockQuestion(game); break;
+      case 'locked': revealAnswer(game); break;
+      case 'results': if (game.showLb) showLeaderboard(game); else advance(game); break;
+      case 'leaderboard': advance(game); break;
     }
+  });
+  socket.on('game:leaderboard', () => {
+    const game = hostGame();
+    if (game && game.state === 'results') showLeaderboard(game);
+  });
+  socket.on('game:pause', () => {
+    const game = hostGame();
+    if (!game || game.state !== 'question') return;
+    if (game.paused) { game.paused = false; game.runStart = Date.now(); scheduleLock(game); }
+    else { game.activeBefore += Date.now() - game.runStart; game.paused = true; clearTimeout(game.timer); }
+    syncTimer(game);
+  });
+  socket.on('game:addTime', () => {
+    const game = hostGame();
+    if (!game || game.state !== 'question') return;
+    game.qTotal = Math.min(MAX_TOTAL_MS, game.qTotal + 10000);
+    scheduleLock(game);
+    syncTimer(game);
+  });
+  socket.on('game:hint', () => {
+    const game = hostGame();
+    if (!game || game.state !== 'question') return;
+    const q = game.quiz.questions[game.qIndex];
+    if (!q.hint) return;
+    game.hintShown = true;
+    io.to(room(game)).emit('question:hint', { text: q.hint });
   });
 
   socket.on('game:end', () => {
@@ -566,18 +726,18 @@ io.on('connection', (socket) => {
   });
 
   function resync(game, p, s) {
-    if (game.state === 'question') {
-      const q = game.quiz.questions[game.qIndex];
-      const remaining = Math.max(1, Math.round((q.time * 1000 - (Date.now() - game.qStart)) / 1000));
-      if (p.last && p.last.answered) {
-        s.emit('answer:ack', { correct: p.last.correct, points: p.last.points, streak: p.streak, score: p.score });
-      } else s.emit('question:start', questionPayloadFor(game, remaining));
+    const st = game.state;
+    if (st === 'section') s.emit('section:card', game.card);
+    else if (st === 'memorize') s.emit('question:start', playerPayload(game));
+    else if (st === 'question') {
+      if (p.last && p.last.answered) s.emit('answer:ack', { ok: true, choice: p.last.choice });
+      else s.emit('question:start', playerPayload(game));
+      if (game.hintShown) s.emit('question:hint', { text: game.quiz.questions[game.qIndex].hint });
       queueProgress(game);
-    } else if (game.state === 'results' || game.state === 'leaderboard') {
+    } else if (st === 'locked') s.emit('question:locked', { answered: game.answers.size, total: connectedCount(game) });
+    else if (st === 'results' || st === 'leaderboard') {
       if (p.lastEnd) s.emit('question:end', p.lastEnd);
-    } else if (game.state === 'final') {
-      s.emit('game:final', finalFor(p, ranking(game)));
-    }
+    } else if (st === 'final') s.emit('game:final', finalFor(p, ranking(game)));
   }
 
   socket.on('player:answer', (choice) => {
@@ -588,21 +748,21 @@ io.on('connection', (socket) => {
     const q = game.quiz.questions[game.qIndex];
     choice = Number(choice);
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) return;
-    const elapsed = Math.min(Date.now() - game.qStart, q.time * 1000); // server time only
+    const elapsed = Math.min(activeElapsed(game), game.qTotal); // server time only, paused time excluded
     const correct = choice === q.correct;
     let points = 0;
     if (correct) {
       p.streak++;
-      const speed = Math.round(q.points * (1 - (elapsed / (q.time * 1000)) / 2)); // 50%..100% of max
+      const speed = Math.round(q.points * (1 - (elapsed / game.qTotal) / 2)); // 50%..100% of max
       const bonus = Math.min(p.streak - 1, 5) * Math.round(q.points * 0.05); // streak bonus, max +25%
       points = speed + bonus;
       p.score += points;
     } else p.streak = 0;
-    p.last = { answered: true, correct, points };
+    p.last = { answered: true, correct, points, choice };
     game.answers.set(p.key, { choice });
-    socket.emit('answer:ack', { correct, points, streak: p.streak, score: p.score });
-    if (game.answers.size >= connectedCount(game)) endQuestion(game);
-    else queueProgress(game);
+    // the player is not told whether the answer was right; the host reveals that
+    socket.emit('answer:ack', { ok: true, choice });
+    queueProgress(game);
   });
 
   function leavePlayer(s) {
@@ -618,10 +778,7 @@ io.on('connection', (socket) => {
       queueLobby(game, null, p.name);
     } else {
       p.connected = false; // keep score so they can rejoin with the same nickname
-      if (game.state === 'question') {
-        if (connectedCount(game) > 0 && game.answers.size >= connectedCount(game)) endQuestion(game);
-        else queueProgress(game);
-      }
+      if (game.state === 'question') queueProgress(game);
     }
   }
 
