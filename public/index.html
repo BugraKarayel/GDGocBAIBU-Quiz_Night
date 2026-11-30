@@ -5,16 +5,17 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quiz Night - Oyuna Katıl</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body class="player-body">
 <div class="wrap">
-  <div id="reconn" class="pill hidden" style="background:var(--bad);color:#fff;text-align:center">Bağlantı koptu, yeniden bağlanılıyor...</div>
-  <div class="logo">✦ QUIZ NIGHT</div>
+  <div id="reconn" class="pill hidden" style="background:var(--bad);color:var(--ink);text-align:center">Bağlantı koptu, yeniden bağlanılıyor...</div>
+  <div class="logo">Quiz Night</div>
 
   <div id="v-join" class="card stack">
-    <h2 class="center">Oyuna Katıl</h2>
-    <input id="pin" inputmode="numeric" maxlength="6" placeholder="Oyun PIN'i" autocomplete="off">
-    <input id="name" maxlength="16" placeholder="Takma adın" autocomplete="off">
+    <h2 class="center">Oyuna katıl</h2>
+    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Oyun PIN’i" autocomplete="off" aria-label="Oyun PIN’i">
+    <input id="name" maxlength="16" placeholder="Takma adın" autocomplete="off" aria-label="Takma adın">
     <button id="joinBtn" class="big">Katıl</button>
     <div id="joinErr" class="error center"></div>
   </div>
@@ -31,24 +32,24 @@
     <p class="muted">Host başlatınca soru gelecek...</p>
   </div>
 
-  <div id="v-question" class="hidden">
+  <div id="v-question" class="pq hidden">
     <div class="row qhead">
       <span class="pill" id="qNum"></span><span class="pill" id="qScore">0 puan</span>
     </div>
     <div class="timerbar"><div id="timerFill"></div></div>
-    <div id="pauseNote" class="pill hidden" style="text-align:center">⏸ Süre durdu</div>
+    <div id="pauseNote" class="pill hidden" style="text-align:center">Süre durdu</div>
     <div id="qMem" class="memnote hidden"></div>
     <div id="qDisplay" class="pdisplay hidden"></div>
     <img id="qImg" class="pimg hidden" alt="Soru görseli">
     <div id="qHint" class="hintbox hidden"></div>
     <audio id="qAudio" preload="auto"></audio>
-    <button id="audioBtn" class="big hidden" type="button" style="margin:8px auto">🔊 Sesi çal</button>
+    <button id="audioBtn" class="big hidden" type="button" style="margin:8px auto">Sesi çal</button>
     <div id="answers" class="answers"></div>
   </div>
 
   <div id="v-wait" class="card center hidden"><div class="bigtext" id="waitTitle">Cevabın alındı</div><p class="muted" id="waitMsg">Süre bitince host cevabı açıklayacak...</p></div>
 
-  <div id="v-result" class="hidden">
+  <div id="v-result" class="pr hidden">
     <div id="fb" class="fb"><div class="bigtext" id="fbTitle"></div><div class="pts" id="fbPts"></div><p id="fbInfo"></p><p id="fbRank"></p></div>
     <ol id="plb" class="plb"></ol>
   </div>

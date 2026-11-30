@@ -101,7 +101,7 @@ socket.on('question:start', (q) => {
   startPlayerAudio(q);
   myScore = myScore || 0;
   myChoiceText = '';
-  $('qNum').textContent = 'Soru ' + (q.index + 1) + '/' + q.total + (q.section ? ' · ' + q.section : '');
+  $('qNum').textContent = 'Soru ' + (q.index + 1) + ' / ' + q.total;
   $('qScore').textContent = myScore + ' puan';
   const dp = $('qDisplay');
   if (q.display) { dp.textContent = q.display; dp.classList.remove('hidden'); } else { dp.textContent = ''; dp.classList.add('hidden'); }
@@ -119,7 +119,7 @@ socket.on('question:start', (q) => {
     $('pauseNote').classList.add('hidden');
     const mm = $('qMem'); mm.classList.remove('hidden');
     const end = Date.now() + q.memorize * 1000;
-    const tick = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); mm.textContent = '👀 Görseli aklında tut! ' + s; if (s <= 0) clearInterval(qTimer); };
+    const tick = () => { const s = Math.max(0, Math.ceil((end - Date.now()) / 1000)); mm.textContent = 'Görseli aklında tut! ' + s; if (s <= 0) clearInterval(qTimer); };
     tick(); qTimer = setInterval(tick, 250);
   } else {
     $('qMem').classList.add('hidden');
@@ -132,11 +132,11 @@ socket.on('question:start', (q) => {
 socket.on('question:open', (q) => { clearInterval(qTimer); openQuestionUi(q); show('v-question'); });
 socket.on('timer:sync', (t) => { if (!$('v-question').classList.contains('hidden')) setTimerBar(t); });
 socket.on('question:hint', (h) => {
-  const e = $('qHint'); e.textContent = '💡 ' + h.text; e.classList.remove('hidden');
+  const e = $('qHint'); e.textContent = h.text; e.classList.remove('hidden');
 });
 socket.on('question:locked', () => {
   clearInterval(qTimer); stopPlayerAudio();
-  showWait('Süre doldu ⏰', 'Cevap host tarafından açıklanacak...');
+  showWait('Süre doldu', 'Cevap host tarafından açıklanacak...');
 });
 socket.on('section:card', (c) => {
   stopPlayerAudio();
@@ -152,9 +152,9 @@ socket.on('answer:ack', (a) => {
 function setFeedback(ok, points, streak, extra) {
   const fb = $('fb');
   fb.className = 'fb ' + (ok ? 'ok' : 'bad');
-  $('fbTitle').textContent = ok ? 'Doğru! 🎉' : 'Yanlış 😕';
+  $('fbTitle').textContent = ok ? 'Doğru!' : 'Yanlış';
   $('fbPts').textContent = ok ? `+${points}` : '+0';
-  $('fbInfo').textContent = ok && streak > 1 ? `🔥 ${streak} seri doğru!` : '';
+  $('fbInfo').textContent = ok && streak > 1 ? `${streak} seri doğru` : '';
   if (extra) $('fbInfo').textContent = extra;
 }
 
@@ -180,21 +180,21 @@ socket.on('question:end', (r) => {
   const info = (r.correctText ? 'Doğru cevap: ' + r.correctText : '');
   if (!r.answered) {
     fb.className = 'fb neutral';
-    $('fbTitle').textContent = 'Süre doldu ⏰';
+    $('fbTitle').textContent = 'Süre doldu';
     $('fbPts').textContent = '+0';
     $('fbInfo').textContent = info;
   } else {
-    setFeedback(r.wasCorrect, r.points, r.streak, info + (r.wasCorrect && r.streak > 1 ? ` • 🔥 ${r.streak} seri` : ''));
+    setFeedback(r.wasCorrect, r.points, r.streak, info + (r.wasCorrect && r.streak > 1 ? `. ${r.streak} seri doğru` : ''));
   }
-  $('fbRank').textContent = `Sıran: ${r.rank}. / ${r.total} • Toplam: ${r.score} puan`;
+  $('fbRank').textContent = `Sıran ${r.rank} / ${r.total}. Toplam ${r.score} puan`;
   renderPlb(r);
   show('v-result');
 });
 
 socket.on('game:final', (r) => {
   stopPlayerAudio();
-  $('finalRank').textContent = r.rank === 1 ? '🥇 1. oldun!' : `${r.rank}. sıra`;
-  $('finalScore').textContent = `${r.score} puan • ${r.total} oyuncu içinde`;
+  $('finalRank').textContent = r.rank === 1 ? '1. oldun!' : `${r.rank}. sıra`;
+  $('finalScore').textContent = `${r.score} puan, ${r.total} oyuncu içinde`;
   show('v-final');
 });
 

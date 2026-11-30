@@ -8,13 +8,26 @@ function gameSave() { try { if (gamePin) sessionStorage.setItem(GAME_KEY, JSON.s
 function gameLoad() { try { return JSON.parse(sessionStorage.getItem(GAME_KEY) || 'null'); } catch (e) { return null; } }
 let authed = false, quizzes = [], editing = null, cdTimer = null, joinBase = location.origin, phase = 'idle';
 
-function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); if (id !== 'v-question') document.body.classList.remove('hres'); }
+function show(id) { ['v-auth', ...VIEWS].forEach(v => $(v).classList.toggle('hidden', v !== id)); if (id !== 'v-question') document.body.classList.remove('hres'); document.body.classList.toggle('ingame', ['v-lobby', 'v-section', 'v-question', 'v-final'].includes(id)); }
 function flash(msg) { $('err').textContent = msg || ''; if (msg) setTimeout(() => { if ($('err').textContent === msg) $('err').textContent = ''; }, 5000); }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
 
+// QR code for the join URL (SVG, dark modules on paper with quiet zone)
+function renderQr(pin) {
+  const box = $('qr'); if (!box || typeof qrcode !== 'function') return;
+  try {
+    const qr = qrcode(0, 'M'); qr.addData(joinBase + '/?pin=' + pin); qr.make();
+    const n = qr.getModuleCount(), q = 2;
+    let d = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += 'M' + (x + q) + ' ' + (y + q) + 'h1v1h-1z';
+    const sz = n + q * 2;
+    box.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + sz + ' ' + sz + '" shape-rendering="crispEdges"><rect width="' + sz + '" height="' + sz + '" fill="#FFF6E8"/><path d="' + d + '" fill="#1C0F2B"/></svg>';
+  } catch (e) { box.innerHTML = ''; }
+}
+
 // LAN-friendly join URL
 fetch('/api/info').then(r => r.json()).then(i => {
-  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && i.ips.length) joinBase = `http://${i.ips[0]}:${location.port || 80}`;
+  if (['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) && i.ips.length) { joinBase = `http://${i.ips[0]}:${location.port || 80}`; if (gamePin && phase === 'lobby') { $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, ''); renderQr(gamePin); } }
 }).catch(() => {});
 
 // ---------- quiz list ----------
@@ -323,7 +336,7 @@ function createGame(id) {
     phase = 'lobby'; hostKey = res.hostKey || ''; gamePin = res.pin; gameSave();
     $('lobbyTitle').textContent = res.title;
     $('pin').textContent = res.pin;
-    $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
+    $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, ''); renderQr(res.pin);
     lobbyNames.clear(); renderLobby(0);
     $('startBtn').disabled = true;
     show('v-lobby');
@@ -335,8 +348,8 @@ function renderLobby(count) {
   $('startBtn').disabled = count === 0;
   const box = $('players'); box.innerHTML = '';
   [...lobbyNames].forEach(n => {
-    const p = el('span', 'pill', n);
-    if (phase === 'lobby') { p.style.cursor = 'pointer'; p.title = 'Çıkarmak için tıkla'; p.onclick = () => socket.emit('player:kick', n); }
+    const p = el('button', 'chip chip-player', n); p.type = 'button';
+    if (phase === 'lobby') { p.title = 'Çıkarmak için tıkla'; p.onclick = () => socket.emit('player:kick', n); }
     box.appendChild(p);
   });
 }
@@ -353,7 +366,8 @@ $('secStart').onclick = nextStep;
 $('pauseBtn').onclick = () => { socket.emit('game:pause'); $('pauseBtn').blur(); };
 $('plusBtn').onclick = () => { socket.emit('game:addTime'); $('plusBtn').blur(); };
 $('hintBtn').onclick = () => { socket.emit('game:hint'); $('hintBtn').blur(); };
-$('again').onclick = () => { phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); };
+$('helpBtn').onclick = () => { const t = $('helpTip'); const open = t.classList.toggle('hidden') === false; $('helpBtn').setAttribute('aria-expanded', String(open)); $('helpBtn').blur(); };
+$('again').onclick = () => { phase = 'idle'; gamePin = ''; gameSave(); show('v-list'); loadList(); };
 socket.on('error:msg', flash);
 
 // keyboard: Space / Right arrow = next step, P = pause, H = hint
@@ -370,6 +384,7 @@ document.addEventListener('keyup', (e) => { if (e.key === ' ' && STEPS.includes(
 
 function updateNext(last) {
   const b = $('nextBtn');
+  $('v-question').dataset.phase = phase;
   if (phase === 'memorize') b.textContent = 'Ezberi geç';
   else if (phase === 'question') b.textContent = 'Süreyi bitir';
   else if (phase === 'locked') b.textContent = 'Cevabı göster';
@@ -387,19 +402,26 @@ function setResultsMode(on) {
 
 // host clock: counts down the question time; frozen while paused
 function renderPause() {
-  $('pauseBtn').textContent = hs.paused ? '▶ Devam' : '⏸ Süreyi durdur';
+  $('pauseBtn').textContent = hs.paused ? 'Devam' : 'Durdur';
   $('cd').classList.toggle('paused', hs.paused);
+}
+function setTimerFill(frac, low) {
+  const f = $('hTimerFill'); if (!f) return;
+  f.style.transform = 'scaleX(' + Math.max(0, Math.min(1, frac)) + ')';
+  f.classList.toggle('low', !!low);
 }
 function startTick() {
   clearInterval(cdTimer);
   const tick = () => {
     const ms = hs.paused ? hs.left : hs.end - Date.now();
     $('cd').textContent = Math.max(0, Math.ceil(ms / 1000));
+    if (!hs.total || ms > hs.total) hs.total = Math.max(ms, 1);
+    setTimerFill(ms / hs.total, ms <= 5000);
     if (!hs.paused && ms <= 0) clearInterval(cdTimer);
   };
   tick(); cdTimer = setInterval(tick, 200);
 }
-function setClock(ms, paused) { hs = { end: Date.now() + ms, left: ms, paused: !!paused }; renderPause(); startTick(); }
+function setClock(ms, paused) { hs = { end: Date.now() + ms, left: ms, paused: !!paused, total: hs.total }; renderPause(); startTick(); }
 function setStatus(txt) { const s = $('hqStatus'); s.textContent = txt || ''; s.classList.toggle('hidden', !txt); }
 
 // fills in question text/options and starts the clock (question is now open for answers)
@@ -410,7 +432,7 @@ function applyOpen(q) {
   const box = $('hqOpts'); box.innerHTML = '';
   q.options.forEach((o, i) => {
     const d = el('div', 'hopt opt' + i);
-    d.append(el('span', 'shape', SHAPES[i]), el('span', null, o));
+    d.append(el('span', 'shape', SHAPES[i]), el('span', 'hlabel', o));
     box.appendChild(d);
   });
   box.classList.remove('hidden');
@@ -421,13 +443,15 @@ function applyOpen(q) {
 }
 
 socket.on('question:start', (q) => {
-  $('hqNum').textContent = `Soru ${q.index + 1}/${q.total}` + (q.section ? ` · ${q.section}` : '');
+  $('hqNum').textContent = `Soru ${q.index + 1} / ${q.total}`;
+  $('hqSec').textContent = q.section || ''; $('hqSec').classList.toggle('hidden', !q.section);
+  hs.total = 0; setTimerFill(1);
   const hd = $('hqDisplay');
   if (q.display) { hd.textContent = q.display; hd.classList.remove('hidden'); } else { hd.textContent = ''; hd.classList.add('hidden'); }
   hasHint = !!q.hasHint;
   $('hqHint').classList.add('hidden'); $('hqHint').textContent = '';
   $('hintBtn').classList.toggle('hidden', !hasHint);
-  $('hintBtn').textContent = '💡 İpucu göster';
+  $('hintBtn').textContent = 'İpucu göster';
   const hi = $('hqImg');
   if (q.image && q.imageUrl) { hi.src = q.imageUrl; hi.classList.remove('hidden'); }
   else { hi.classList.add('hidden'); hi.removeAttribute('src'); }
@@ -438,11 +462,11 @@ socket.on('question:start', (q) => {
   lastQ = q.index === q.total - 1;
   if (q.memorize) {
     phase = 'memorize';
-    $('hqText').textContent = '👀 Görseli aklında tut!';
+    $('hqText').textContent = 'Görseli aklında tut!';
     $('hqOpts').classList.add('hidden');
     $('qCtrl').classList.add('hidden');
     setStatus('Ezberleme süresi');
-    hs = { end: Date.now() + q.memorize * 1000, left: q.memorize * 1000, paused: false }; renderPause(); startTick();
+    hs = { end: Date.now() + q.memorize * 1000, left: q.memorize * 1000, paused: false, total: q.memorize * 1000 }; renderPause(); startTick();
     updateNext();
   } else applyOpen(q);
   show('v-question');
@@ -454,16 +478,16 @@ socket.on('question:open', (q) => {
 });
 socket.on('timer:sync', (t) => { if (phase === 'question') setClock(t.remainingMs, t.paused); });
 socket.on('question:hint', (h) => {
-  $('hqHint').textContent = '💡 ' + h.text; $('hqHint').classList.remove('hidden');
-  $('hintBtn').textContent = '💡 İpucu gösterildi';
+  $('hqHint').textContent = h.text; $('hqHint').classList.remove('hidden');
+  $('hintBtn').textContent = 'İpucu gösterildi';
 });
 socket.on('question:locked', (d) => {
   phase = 'locked';
   clearInterval(cdTimer);
-  $('cd').textContent = '0'; $('cd').classList.remove('paused');
-  $('answered').textContent = `${d.answered}/${d.total}`;
+  $('cd').textContent = '0'; $('cd').classList.remove('paused'); setTimerFill(0);
+  $('answered').textContent = `${d.answered} / ${d.total}`;
   $('qCtrl').classList.add('hidden');
-  setStatus(`⏰ Süre doldu · ${d.answered}/${d.total} kişi cevapladı`);
+  setStatus(`Süre doldu. ${d.answered} / ${d.total} kişi cevapladı`);
   updateNext();
 });
 // ---------- host question audio ----------
@@ -495,15 +519,15 @@ $('aReplay').onclick = () => { if (!hAudioOn) return; hAudio.currentTime = 0; hA
 $('aVol').oninput = () => { hAudio.volume = Number($('aVol').value); };
 
 socket.on('question:progress', (p) => {
-  $('answered').textContent = `${p.answered}/${p.total}`;
-  if (phase === 'locked') setStatus(`⏰ Süre doldu · ${p.answered}/${p.total} kişi cevapladı`);
+  $('answered').textContent = `${p.answered} / ${p.total}`;
+  if (phase === 'locked') setStatus(`Süre doldu. ${p.answered} / ${p.total} kişi cevapladı`);
 });
 
 socket.on('question:results', (r) => {
   stopHostAudio();
   phase = 'results';
   clearInterval(cdTimer);
-  $('cd').textContent = ''; $('cd').classList.remove('paused');
+  $('cd').textContent = ''; $('cd').classList.remove('paused'); setTimerFill(0);
   setStatus('');
   setResultsMode(true);
   document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => {
@@ -516,7 +540,7 @@ socket.on('question:results', (r) => {
   if (r.revealImage) { rv.src = r.revealImage; rv.classList.remove('hidden'); } else { rv.classList.add('hidden'); rv.removeAttribute('src'); }
   const ol = $('lb'); ol.innerHTML = '';
   r.top.forEach(p => {
-    const li = el('li');
+    const li = el('li', p.rank <= 3 ? 'top top' + p.rank : '');
     const mv = p.delta > 0 ? '▲' + p.delta : p.delta < 0 ? '▼' + (-p.delta) : '–';
     li.append(el('span', 'rk', String(p.rank)), el('span', 'nm', p.name), el('span', 'gain', p.gain ? '+' + p.gain : ''),
       el('span', 'mv ' + (p.delta > 0 ? 'up' : p.delta < 0 ? 'down' : 'same'), mv), el('span', 'sc', String(p.score)));
@@ -531,7 +555,7 @@ socket.on('section:card', (c) => {
   phase = 'section';
   clearInterval(cdTimer);
   $('secTitle').textContent = c.title;
-  $('secInfo').textContent = `Soru ${c.index + 1}/${c.total}`;
+  $('secInfo').textContent = `Soru ${c.index + 1} / ${c.total}`;
   show('v-section');
 });
 
@@ -542,7 +566,9 @@ socket.on('game:final', (d) => {
   [[1, 'p2'], [0, 'p1'], [2, 'p3']].forEach(([idx, cls]) => {
     const p = d.ranking[idx]; if (!p) return;
     const w = el('div', 'pod ' + cls);
-    w.append(el('div', 'nm', p.name), el('div', 'muted', p.score + ' puan'), el('div', 'block', String(idx + 1)));
+    const blk = el('div', 'block');
+    blk.append(el('div', 'pnum', String(idx + 1)), el('div', 'nm', p.name), el('div', 'psc', p.score + ' puan'));
+    w.append(blk);
     pod.appendChild(w);
   });
   const rest = $('rest'); rest.innerHTML = '';
@@ -578,7 +604,7 @@ function resumeGame(g) {
     if (res.state === 'lobby') {
       phase = 'lobby';
       $('lobbyTitle').textContent = res.title; $('pin').textContent = res.pin;
-      $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, '');
+      $('joinUrl').textContent = joinBase.replace(/^https?:\/\//, ''); renderQr(res.pin);
       lobbyNames.clear(); res.players.forEach(n => lobbyNames.add(n)); renderLobby(res.players.length);
       show('v-lobby');
     }

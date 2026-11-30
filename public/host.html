@@ -3,17 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Quiz Night - Host</title>
+<title>Quiz Night</title>
 <link rel="stylesheet" href="/style.css">
+<link rel="preload" href="/fonts/bricolage-grotesque-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 </head>
 <body>
 <div class="wrap">
-  <div class="logo">✦ QUIZ NIGHT · HOST</div>
+  <div class="logo">Quiz Night</div>
   <div id="err" class="error center"></div>
 
   <!-- auth -->
   <div id="v-auth" class="card hidden">
-    <h2>Host Girişi</h2>
+    <h2>Host girişi</h2>
     <label class="muted">Host parolası</label>
     <input id="hostPw" type="password" maxlength="200" autocomplete="current-password" placeholder="Parola">
     <div class="row" style="margin-top:12px"><button id="authBtn">Giriş</button></div>
@@ -21,19 +22,19 @@
 
   <!-- quiz list -->
   <div id="v-list" class="card hidden">
-    <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><div class="row"><button id="importQuiz" class="secondary">Yükle</button><button id="newQuiz">+ Yeni Quiz</button></div></div>
+    <div class="row" style="justify-content:space-between"><h2>Quizlerim</h2><div class="row"><button id="importQuiz" class="secondary">Yükle</button><button id="newQuiz">Yeni quiz</button></div></div>
     <input id="importFile" type="file" accept="application/json,.json" class="hidden">
     <div id="quizzes"></div>
   </div>
 
   <!-- editor -->
   <div id="v-edit" class="card hidden">
-    <h2>Quiz Düzenle</h2>
+    <h2>Quiz düzenle</h2>
     <label class="muted">Quiz başlığı</label>
     <input id="qzTitle" maxlength="80" placeholder="Quiz başlığı">
     <div id="qlist" style="margin-top:16px"></div>
     <div class="row">
-      <button id="addQ" class="secondary">+ Soru Ekle</button>
+      <button id="addQ" class="secondary">Soru ekle</button>
       <span class="grow"></span>
       <button id="cancelEdit" class="secondary">İptal</button>
       <button id="saveQuiz">Kaydet</button>
@@ -41,70 +42,80 @@
   </div>
 
   <!-- lobby -->
-  <div id="v-lobby" class="card center hidden">
-    <div class="muted" id="lobbyTitle"></div>
-    <p class="muted">Katılmak için şu adrese git:</p>
-    <div id="joinUrl" style="font-size:1.4rem;font-weight:700"></div>
-    <p class="muted">ve PIN'i gir:</p>
-    <div class="pin" id="pin"></div>
-    <h3><span id="pcount">0</span> oyuncu</h3>
+  <div id="v-lobby" class="lobby hidden">
+    <h1 class="lobby-title" id="lobbyTitle"></h1>
+    <div class="lobby-main">
+      <div class="lobby-join">
+        <div class="lobby-label">Katılmak için</div>
+        <div class="joinurl" id="joinUrl"></div>
+        <div class="lobby-label">adresine git ve PIN’i gir</div>
+        <div class="pin" id="pin"></div>
+      </div>
+      <div class="qrbox" id="qr" role="img" aria-label="Katılmak için QR kod"></div>
+    </div>
+    <div class="lobby-count"><span id="pcount">0</span> oyuncu</div>
     <div id="players" class="players"></div>
-    <div class="row" style="justify-content:center;margin-top:20px">
-      <button id="cancelGame" class="secondary">İptal</button>
-      <button id="startBtn" class="big" disabled>Başlat</button>
+    <div class="lobby-actions">
+      <button id="cancelGame" class="secondary" type="button">İptal</button>
+      <button id="startBtn" class="big" type="button" disabled>Başlat</button>
     </div>
   </div>
 
   <!-- question -->
-  <div id="v-question" class="hidden">
-    <div class="row" style="justify-content:space-between">
-      <span class="pill" id="hqNum"></span>
+  <div id="v-question" class="hq hidden">
+    <div class="htimer" aria-hidden="true"><div id="hTimerFill"></div></div>
+    <div class="hq-top">
+      <span class="hq-num" id="hqNum"></span>
+      <span class="chip" id="hqSec"></span>
+      <span class="grow"></span>
       <div class="countdown" id="cd"></div>
-      <span class="pill"><span id="answered">0</span> cevap</span>
+      <span class="hq-ans"><span id="answered">0</span> cevap</span>
     </div>
     <div id="hqStatus" class="statusbar hidden"></div>
-    <div class="qtext" id="hqText"></div>
-    <div id="hqDisplay" class="bigdisplay hidden"></div>
-    <div id="hqHint" class="hintbox hidden"></div>
-    <img id="hqImg" class="qimg hidden" alt="Soru görseli">
-    <div id="audioBar" class="audiobar hidden">
-      <audio id="hqAudio" preload="auto"></audio>
-      <button id="aPlay" class="secondary" type="button" aria-label="Oynat / duraklat">▶</button>
-      <button id="aReplay" class="secondary" type="button">Tekrar çal</button>
-      <span class="muted">🔊</span>
-      <input id="aVol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ses seviyesi" style="width:120px">
+    <div class="hq-mid">
+      <div class="qtext" id="hqText"></div>
+      <div id="hqDisplay" class="bigdisplay hidden"></div>
+      <div id="hqHint" class="hintbox hostbig hidden"></div>
+      <img id="hqImg" class="qimg qimg-q hidden" alt="Soru görseli">
+      <div id="audioBar" class="audiobar hidden">
+        <audio id="hqAudio" preload="auto"></audio>
+        <button id="aPlay" class="secondary" type="button" aria-label="Oynat / duraklat">▶</button>
+        <button id="aReplay" class="secondary" type="button">Tekrar çal</button>
+        <input id="aVol" type="range" min="0" max="1" step="0.05" value="1" aria-label="Ses seviyesi" style="width:120px">
+      </div>
+      <img id="hqReveal" class="qimg hidden" alt="Cevap görseli">
     </div>
     <div id="hqOpts" class="hostopts"></div>
-    <img id="hqReveal" class="qimg hidden" alt="Cevap görseli">
-    <div id="resLb" class="reslb hidden"><div class="lbhead">Sıralama</div><ol id="lb" class="lb compact"></ol></div>
-    <div id="qCtrl" class="row ctrl hidden">
-      <button id="pauseBtn" class="secondary" type="button">⏸ Süreyi durdur</button>
-      <button id="plusBtn" class="secondary" type="button">+10 sn</button>
-      <button id="hintBtn" class="secondary hidden" type="button">💡 İpucu göster</button>
+    <div id="resLb" class="reslb hidden"><ol id="lb" class="lb compact"></ol></div>
+    <div class="hq-bar">
+      <div id="helpTip" class="helptip hidden">Boşluk veya sağ ok: sonraki adım. P: duraklat. H: ipucu.</div>
+      <button id="helpBtn" class="ghost" type="button" aria-label="Kısayollar" aria-expanded="false">?</button>
+      <div id="qCtrl" class="ctrl hidden">
+        <button id="pauseBtn" class="secondary" type="button">Durdur</button>
+        <button id="plusBtn" class="secondary" type="button">+10 sn</button>
+        <button id="hintBtn" class="secondary hidden" type="button">İpucu göster</button>
+      </div>
+      <button id="nextBtn" class="big nextbtn" type="button">Süreyi bitir</button>
     </div>
-    <div class="row nextrow" style="justify-content:center;margin-top:20px">
-      <button id="nextBtn" class="big">Süreyi bitir</button>
-    </div>
-    <div class="muted center" style="margin-top:10px;font-size:.85rem">Kısayollar: Boşluk / → sonraki adım · P duraklat · H ipucu</div>
   </div>
 
   <!-- section card -->
   <div id="v-section" class="sectioncard hidden">
-    <div class="muted">Yeni bölüm</div>
     <div class="sectitle" id="secTitle"></div>
-    <div class="muted" id="secInfo"></div>
+    <div class="secinfo" id="secInfo"></div>
     <button id="secStart" class="big" type="button">Başla</button>
   </div>
 
   <!-- final -->
-  <div id="v-final" class="card center hidden">
-    <h2>🏆 Podyum</h2>
+  <div id="v-final" class="final hidden">
+    <h2 class="final-title">Podyum</h2>
     <div id="podium" class="podium"></div>
-    <ol id="rest" class="lb" style="text-align:left" start="4"></ol>
-    <button id="again" class="big">Quiz listesine dön</button>
+    <ol id="rest" class="lb rest" start="4"></ol>
+    <button id="again" class="big" type="button">Quiz listesine dön</button>
   </div>
 </div>
 <script src="/socket.io/socket.io.js"></script>
+<script src="/vendor/qrcode.js"></script>
 <script src="/host.js"></script>
 </body>
 </html>
