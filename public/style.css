@@ -73,7 +73,28 @@ body.ingame #err { position: fixed; top: 22px; left: 50%; transform: translateX(
 .player-body .wrap { width: 100%; flex: 1; display: flex; flex-direction: column; justify-content: center; max-width: 480px; }
 .player-body .logo { text-align: center; font-size: 1.6rem; }
 .player-body .stack input { min-height: 56px; font-size: 1.25rem; }
-.player-body #pin { font-family: var(--font-display); font-weight: 700; font-size: 1.75rem; text-align: center; }
+.player-body .brand { display: flex; flex-direction: column; align-items: center; gap: 2px; margin: 0 0 18px; }
+.player-body .brand .logo { margin: 6px 0 0; font-size: 2.2rem; }
+.brandbar { display: flex; gap: 6px; }
+.brandbar i { width: 28px; height: 6px; border-radius: 3px; background: var(--a); }
+.brandbar i:nth-child(2) { background: var(--b); } .brandbar i:nth-child(3) { background: var(--c); } .brandbar i:nth-child(4) { background: var(--d); }
+.field { display: flex; flex-direction: column; gap: 8px; }
+.flabel { font-size: 1rem; color: var(--muted); }
+.flabel-row { display: flex; justify-content: space-between; }
+.hint { font-size: .95rem; margin: 0; }
+.hint.ready { visibility: hidden; }
+.pinwrap { position: relative; }
+.player-body .pinwrap #pin { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; opacity: 0; font-size: 1.25rem; z-index: 1; }
+.pinboxes { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
+.pinboxes b { height: 60px; border-radius: 12px; background: var(--ink); border: 2px solid var(--stage2); display: flex; align-items: center; justify-content: center; font-family: var(--font-display); font-weight: 800; font-size: 1.9rem; }
+.pinboxes b.cur { border-color: var(--gold); }
+.pinwrap:not(:focus-within) .pinboxes b.cur { border-color: var(--stage2); }
+.pinwrap:focus-within { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 12px; }
+.player-body #joinBtn { min-height: 60px; font-size: 1.35rem; }
+.player-body #joinBtn:disabled { opacity: .5; cursor: not-allowed; }
+.connline { display: flex; gap: 8px; justify-content: center; align-items: center; font-size: .95rem; margin-top: 18px; }
+.connline .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
+.connline.ok .dot { background: var(--good); } .connline.bad .dot { background: var(--bad); }
 .player-body #joinBtn { width: 100%; }
 .player-body .card h2 { font-size: 1.9rem; }
 .bigtext { font-family: var(--font-display); font-size: 2rem; font-weight: 800; line-height: 1.1; }
@@ -93,7 +114,7 @@ body.ingame #err { position: fixed; top: 22px; left: 50%; transform: translateX(
 
 /* question screen (phone) */
 .pq { display: flex; flex-direction: column; height: calc(100vh - 20px); height: calc(100dvh - 20px); min-height: 0; }
-.player-body.inq .logo { display: none; }
+.player-body.inq .logo, .player-body.inq .brand { display: none; }
 .player-body.inq .wrap { padding: 10px 8px; justify-content: flex-start; }
 .pq .qhead { justify-content: space-between; margin: 0 4px 8px; flex: none; flex-wrap: nowrap; }
 .pq .qhead .pill { background: none; padding: 0; font-family: var(--font-display); font-size: 1.15rem; white-space: nowrap; }

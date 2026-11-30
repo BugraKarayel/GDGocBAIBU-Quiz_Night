@@ -11,22 +11,40 @@ let myToken = null, joined = false, myPin = null, myName = null, myScore = 0, qT
 
 function show(id) {
   VIEWS.forEach(v => $(v).classList.toggle('hidden', v !== id));
+  $('conn').classList.toggle('hidden', id !== 'v-join');
   document.body.classList.toggle('inq', id === 'v-question' || id === 'v-result');
 }
 
 // pin from ?pin=123456
 const qp = new URLSearchParams(location.search).get('pin');
 if (qp) $('pin').value = qp.replace(/\D/g, '').slice(0, 6);
-$('pin').addEventListener('input', e => e.target.value = e.target.value.replace(/\D/g, ''));
+let joining = false;
+// the real <input id="pin"> stays (keyboard, paste, autofill, screen readers); the six boxes only mirror its value
+function renderJoin() {
+  const v = $('pin').value;
+  document.querySelectorAll('.pinboxes b').forEach((b, i) => {
+    b.textContent = v[i] || '';
+    b.classList.toggle('cur', i === Math.min(v.length, 5));
+  });
+  const n = $('name').value.trim();
+  $('nameCount').textContent = $('name').value.length + ' / 16';
+  const ready = v.length === 6 && n.length > 0;
+  $('joinBtn').disabled = !ready || joining;
+  $('joinHint').classList.toggle('ready', ready);
+}
+$('pin').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); renderJoin(); });
+$('name').addEventListener('input', renderJoin);
+renderJoin();
+function setConn(ok, txt) { $('conn').classList.toggle('ok', ok); $('conn').classList.toggle('bad', !ok); $('connTxt').textContent = txt; }
 
 function join() {
   $('joinErr').textContent = '';
   const pin = $('pin').value.trim(), name = $('name').value.trim();
   if (pin.length !== 6) return $('joinErr').textContent = 'PIN 6 haneli olmalı.';
   if (!name) return $('joinErr').textContent = 'Takma ad yaz.';
-  $('joinBtn').disabled = true;
+  joining = true; renderJoin();
   socket.emit('player:join', { pin, name, token: getTok(pin, name) }, (res) => {
-    $('joinBtn').disabled = false;
+    joining = false; renderJoin();
     if (!res.ok) return $('joinErr').textContent = res.error;
     joined = true; myPin = pin; myName = res.name; myToken = res.token; if (res.token) setTok(pin, res.name, res.token);
     $('lobbyName').textContent = res.name;
@@ -215,13 +233,14 @@ socket.on('game:ended', ({ reason }) => {
 
 socket.on('connect_error', (e) => {
   const m = e && e.message === 'too many connections' ? 'Sunucu dolu (çok fazla bağlantı). Biraz sonra tekrar dene.' : 'Sunucuya bağlanılamadı, yeniden deneniyor…';
-  $('joinErr').textContent = m;
+  $('joinErr').textContent = m; setConn(false, 'Bağlantı yok');
 });
 socket.on('disconnect', () => {
-  if (joined) { $('reconn').classList.remove('hidden'); }
+  setConn(false, 'Bağlantı koptu'); if (joined) { $('reconn').classList.remove('hidden'); }
 });
 // socket.io reconnects automatically; rejoin the same game with the same nickname (score is kept)
 socket.on('connect', () => {
+  setConn(true, 'Sunucuya bağlı');
   if (!joined || !myPin) return;
   socket.emit('player:join', { pin: myPin, name: myName, token: myToken }, (res) => {
     $('reconn').classList.add('hidden');

@@ -10,15 +10,30 @@
 <body class="player-body">
 <div class="wrap">
   <div id="reconn" class="pill hidden" style="background:var(--bad);color:var(--ink);text-align:center">Bağlantı koptu, yeniden bağlanılıyor...</div>
-  <div class="logo">Quiz Night</div>
+  <div class="brand">
+    <div class="brandbar" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+    <div class="logo">Quiz Night</div>
+    <div class="muted">Canlı bilgi yarışması</div>
+  </div>
 
   <div id="v-join" class="card stack">
     <h2 class="center">Oyuna katıl</h2>
-    <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" placeholder="Oyun PIN’i" autocomplete="off" aria-label="Oyun PIN’i">
-    <input id="name" maxlength="16" placeholder="Takma adın" autocomplete="off" aria-label="Takma adın">
-    <button id="joinBtn" class="big">Katıl</button>
-    <div id="joinErr" class="error center"></div>
+    <div class="field">
+      <label for="pin" class="flabel">Oyun PIN’i <span class="muted">(ekranda yazıyor)</span></label>
+      <div class="pinwrap">
+        <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="one-time-code" aria-describedby="joinHint">
+        <div class="pinboxes" aria-hidden="true"><b></b><b></b><b></b><b></b><b></b><b></b></div>
+      </div>
+    </div>
+    <div class="field">
+      <div class="flabel flabel-row"><label for="name">Takma ad</label><span id="nameCount" class="muted">0 / 16</span></div>
+      <input id="name" maxlength="16" autocomplete="off">
+    </div>
+    <button id="joinBtn" class="big" disabled>Katıl</button>
+    <div id="joinErr" class="error center" role="alert"></div>
+    <p id="joinHint" class="hint center muted">PIN’in 6 hanesini ve takma adı girince düğme açılır</p>
   </div>
+  <div id="conn" class="connline muted"><span class="dot"></span><span id="connTxt">Bağlanıyor…</span></div>
 
   <div id="v-lobby" class="card center hidden">
     <div class="bigtext" id="lobbyName"></div>
