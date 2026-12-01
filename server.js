@@ -821,7 +821,7 @@ io.on('connection', (socket) => {
     let points = 0;
     if (correct) {
       p.streak++;
-      const speed = Math.round(q.points * (1 - (elapsed / game.qTotal) / 2)); // 50%..100% of max
+      const speed = Math.round(q.points * (1 - (elapsed / game.qTotal) * 0.7)); // 30%..100% of max
       const bonus = Math.min(p.streak - 1, 5) * Math.round(q.points * 0.05); // streak bonus, max +25%
       points = speed + bonus;
       p.score += points;

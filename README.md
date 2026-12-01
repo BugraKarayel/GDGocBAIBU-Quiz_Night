@@ -49,7 +49,7 @@ Her soruya isteğe bağlı ses eklenebilir ("Ses ekle"; MP3, OGG, WAV, M4A/AAC, 
 
 ## Puanlama
 
-Doğru cevap, sorunun azami puanının (varsayılan 1000) %50-%100'ü kadar puan kazandırır (ne kadar hızlıysa o kadar çok) + üst üste doğru cevap için seri bonusu.
+Doğru cevap, sorunun azami puanının (varsayılan 1000) %30-%100'ü kadar puan kazandırır (ne kadar hızlıysa o kadar çok) + üst üste doğru cevap için seri bonusu.
 
 ## Notlar
 
@@ -58,7 +58,7 @@ Doğru cevap, sorunun azami puanının (varsayılan 1000) %50-%100'ü kadar puan
 
 ## Soru puanı
 
-Quiz düzenleyicide her sorunun "Puan" alanı vardır (varsayılan 1000; 0, 500, 2000 vb. herhangi bir sayı). Hız puanı bu değerin %50-%100'ü, seri bonusu soru puanının %5'i kadardır (en fazla +%25). Değer `data/quizzes.json` içinde `points` olarak saklanır.
+Quiz düzenleyicide her sorunun "Puan" alanı vardır (varsayılan 1000; 0, 500, 2000 vb. herhangi bir sayı). Hız puanı bu değerin %30-%100'ü, seri bonusu soru puanının %5'i kadardır (en fazla +%25). Değer `data/quizzes.json` içinde `points` olarak saklanır.
 
 ## İnternette yayınlama (Render / Railway, ~100 oyuncu)
 
