@@ -1,0 +1,824 @@
+[
+  {
+    "id": "etkinlik-60",
+    "title": "Etkinlik – 60 Soru",
+    "questions": [
+      {
+        "text": "Eyfel Kulesi hangi şehirdedir?",
+        "options": [
+          "Roma",
+          "Paris",
+          "Londra",
+          "Berlin"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Gökkuşağında kaç renk vardır?",
+        "options": [
+          "5",
+          "6",
+          "7",
+          "8"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Harry Potter'ın okuduğu büyücülük okulunun adı nedir?",
+        "options": [
+          "Hogwarts",
+          "Durmstrang",
+          "Beauxbatons",
+          "Ilvermorny"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Hangisi bir memeli hayvandır?",
+        "options": [
+          "Köpekbalığı",
+          "Penguen",
+          "Timsah",
+          "Yunus"
+        ],
+        "correct": 3,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Mona Lisa tablosunun ressamı kimdir?",
+        "options": [
+          "Michelangelo",
+          "Leonardo da Vinci",
+          "Rafael",
+          "Rembrandt"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Futbolda bir takım sahaya kaç oyuncuyla çıkar?",
+        "options": [
+          "9",
+          "10",
+          "11",
+          "12"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Kızıl Gezegen olarak bilinen gezegen hangisidir?",
+        "options": [
+          "Mars",
+          "Venüs",
+          "Jüpiter",
+          "Merkür"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Simpsonlar ailesinin babasının adı nedir?",
+        "options": [
+          "Bart",
+          "Ned",
+          "Moe",
+          "Homer"
+        ],
+        "correct": 3,
+        "time": 15,
+        "points": 500,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Kolezyum hangi ülkededir?",
+        "options": [
+          "Yunanistan",
+          "İtalya",
+          "İspanya",
+          "Mısır"
+        ],
+        "correct": 1,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Dünyanın en uzun nehri olarak kabul edilen nehir hangisidir?",
+        "options": [
+          "Amazon",
+          "Mississippi",
+          "Nil",
+          "Yangtze"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Hangi hayvanın parmak izleri insanınkine çok benzer?",
+        "options": [
+          "Koala",
+          "Panda",
+          "Kanguru",
+          "Tembel hayvan"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Berlin Duvarı hangi yıl yıkılmıştır?",
+        "options": [
+          "1985",
+          "1991",
+          "1987",
+          "1989"
+        ],
+        "correct": 3,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Breaking Bad dizisindeki kimya öğretmeninin adı nedir?",
+        "options": [
+          "Jesse Pinkman",
+          "Walter White",
+          "Saul Goodman",
+          "Hank Schrader"
+        ],
+        "correct": 1,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "'Çığlık' (The Scream) tablosunun ressamı kimdir?",
+        "options": [
+          "Edvard Munch",
+          "Gustav Klimt",
+          "Paul Cézanne",
+          "Claude Monet"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Güneş sistemindeki en sıcak gezegen hangisidir?",
+        "options": [
+          "Merkür",
+          "Mars",
+          "Venüs",
+          "Jüpiter"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Olimpiyat halkalarında kaç halka vardır?",
+        "options": [
+          "4",
+          "6",
+          "7",
+          "5"
+        ],
+        "correct": 3,
+        "time": 20,
+        "points": 1000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Hangi ülkenin bayrağı kare şeklindedir?",
+        "options": [
+          "İsviçre",
+          "Nepal",
+          "Danimarka",
+          "Japonya"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Bal arılarının iletişim için yaptığı ünlü hareket hangisidir?",
+        "options": [
+          "Kanat çırpma dansı",
+          "Sallanma dansı",
+          "Spiral uçuş",
+          "Vızıltı şarkısı"
+        ],
+        "correct": 1,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Rosetta Taşı hangi yazının çözülmesini sağlamıştır?",
+        "options": [
+          "Çivi yazısı",
+          "Runik yazı",
+          "Mısır hiyeroglifleri",
+          "Maya yazısı"
+        ],
+        "correct": 2,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Bir günü bir yılından uzun olan gezegen hangisidir?",
+        "options": [
+          "Merkür",
+          "Mars",
+          "Satürn",
+          "Venüs"
+        ],
+        "correct": 3,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Avustralya'nın başkenti neresidir?",
+        "options": [
+          "Sidney",
+          "Canberra",
+          "Melbourne",
+          "Perth"
+        ],
+        "correct": 1,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Game of Thrones'ta Kuzey'in kalesinin adı nedir?",
+        "options": [
+          "Winterfell",
+          "Kral Toprakları",
+          "Casterly Kayası",
+          "Kartal Yuvası"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Hangi hayvanın kanı mavidir?",
+        "options": [
+          "Ahtapot",
+          "Yunus",
+          "Penguen",
+          "Kurbağa"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Picasso'nun Guernica tablosu hangi savaşı anlatır?",
+        "options": [
+          "I. Dünya Savaşı",
+          "Kore Savaşı",
+          "İspanya İç Savaşı",
+          "Napolyon Savaşları"
+        ],
+        "correct": 2,
+        "time": 25,
+        "points": 2000,
+        "section": "Klasik Sorular"
+      },
+      {
+        "text": "Bir yılda kaç hafta vardır?",
+        "options": [
+          "48",
+          "50",
+          "52",
+          "56"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir satranç tahtasında kaç kare vardır?",
+        "options": [
+          "64",
+          "49",
+          "81",
+          "100"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 500,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir örümceğin kaç bacağı vardır?",
+        "options": [
+          "6",
+          "8",
+          "10",
+          "12"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "İstanbul Boğazı'nın uzunluğu yaklaşık kaç kilometredir?",
+        "options": [
+          "10 km",
+          "50 km",
+          "70 km",
+          "30 km"
+        ],
+        "correct": 3,
+        "time": 20,
+        "points": 1000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir insan günde ortalama kaç kez göz kırpar?",
+        "options": [
+          "Yaklaşık 1.500",
+          "Yaklaşık 15.000",
+          "Yaklaşık 150.000",
+          "Yaklaşık 500"
+        ],
+        "correct": 1,
+        "time": 20,
+        "points": 1000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Işık Güneş'ten Dünya'ya yaklaşık kaç dakikada ulaşır?",
+        "options": [
+          "8 dakika",
+          "1 dakika",
+          "30 dakika",
+          "2 saat"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir futbol maçı (uzatmasız) toplam kaç dakikadır?",
+        "options": [
+          "80",
+          "100",
+          "90",
+          "120"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 1000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir yetişkinin ağzında kaç diş bulunur (yirmilik dişler dahil)?",
+        "options": [
+          "28",
+          "30",
+          "36",
+          "32"
+        ],
+        "correct": 3,
+        "time": 20,
+        "points": 1000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Dünya'nın çevresi ekvator boyunca yaklaşık kaç kilometredir?",
+        "options": [
+          "20.000 km",
+          "40.000 km",
+          "60.000 km",
+          "100.000 km"
+        ],
+        "correct": 1,
+        "time": 25,
+        "points": 2000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Çin Seddi'nin toplam uzunluğu yaklaşık kaç kilometredir?",
+        "options": [
+          "2.000 km",
+          "8.000 km",
+          "21.000 km",
+          "50.000 km"
+        ],
+        "correct": 2,
+        "time": 25,
+        "points": 2000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bir insanın kalbi günde yaklaşık kaç kez atar?",
+        "options": [
+          "Yaklaşık 100.000",
+          "Yaklaşık 10.000",
+          "Yaklaşık 1 milyon",
+          "Yaklaşık 40.000"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Ay'ın Dünya'ya ortalama uzaklığı yaklaşık kaç kilometredir?",
+        "options": [
+          "38.000 km",
+          "3,8 milyon km",
+          "1,5 milyon km",
+          "384.000 km"
+        ],
+        "correct": 3,
+        "time": 25,
+        "points": 2000,
+        "section": "En Yakın Tahmin"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Ağaç yaşken eğilir",
+          "Erken kalkan yol alır",
+          "Sakla samanı gelir zamanı",
+          "Bin işit bir söyleme"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 500,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🌳👶➡️↩️"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Ateş düştüğü yeri yakar",
+          "Damlaya damlaya göl olur",
+          "Su testisi su yolunda kırılır",
+          "Su uyur düşman uyumaz"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "💧🏺🛤️💥"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Kedi uzanamadığı ciğere mundar der",
+          "Aç tavuk kendini arpa ambarında sanır",
+          "İt ürür kervan yürür",
+          "Kaz gelecek yerden tavuk esirgenmez"
+        ],
+        "correct": 3,
+        "time": 15,
+        "points": 500,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🦢➡️🐔🙅"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Dost kara günde belli olur",
+          "Gülme komşuna gelir başına",
+          "Komşu komşunun külüne muhtaçtır",
+          "Ağlarsa anam ağlar"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "😂🏠➡️😱"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Bir elin nesi var iki elin sesi var",
+          "Bir çiçekle bahar olmaz",
+          "Yalancının mumu yatsıya kadar yanar",
+          "Bin bilsen de bir bilene danış"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 1000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🤥🕯️🌙"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Sakla samanı gelir zamanı",
+          "Ak akçe kara gün içindir",
+          "Kul sıkışmayınca Hızır yetişmez",
+          "Sabır acıdır meyvesi tatlıdır"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🌾🙈⏳🔜"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Kedi uzanamadığı ciğere mundar der",
+          "İt ürür kervan yürür",
+          "Atı alan Üsküdar'ı geçti",
+          "Her koyun kendi bacağından asılır"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🐱🙅🫀🤢"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Balık baştan kokar",
+          "Denize düşen yılana sarılır",
+          "Yılan deliğinden tatlı dille çıkar",
+          "Bir kötü yedi mahalleyi bozar"
+        ],
+        "correct": 3,
+        "time": 20,
+        "points": 1000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🍯👅🐍🕳️"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Ateş olmayan yerden duman çıkmaz",
+          "Yangına körükle gitmek",
+          "Dumanı doğru çıksın",
+          "Ateş düştüğü yeri yakar"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🚫🔥➡️🚫💨"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "İşleyen demir ışıldar",
+          "Demir tavında dövülür",
+          "Taşıma suyla değirmen dönmez",
+          "Su akarken testiyi doldur"
+        ],
+        "correct": 1,
+        "time": 25,
+        "points": 2000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "⚒️🔥🔩⏱️"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Atı alan Üsküdar'ı geçti",
+          "At ölür meydan kalır",
+          "Eşek hoşaftan ne anlar",
+          "Bin atlı akına gider"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "🐎🏃🌉📍"
+      },
+      {
+        "text": "Bu emojiler hangi atasözü?",
+        "options": [
+          "Göz görmeyince gönül katlanır",
+          "Mum dibine ışık vermez",
+          "Gözden ırak olan gönülden de ırak olur",
+          "Ayağını yorganına göre uzat"
+        ],
+        "correct": 2,
+        "time": 25,
+        "points": 2000,
+        "section": "Emoji Tahmin – Atasözü",
+        "display": "👀↔️❤️↔️"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Pepsi",
+          "Fanta",
+          "Coca-Cola",
+          "Sprite"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "Marka – Logo",
+        "display": "🔴🥤✍️🎅",
+        "hint": "Kırmızı + el yazısı logo + Noel Baba reklamları"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Samsung",
+          "Apple",
+          "Huawei",
+          "Xiaomi"
+        ],
+        "correct": 1,
+        "time": 15,
+        "points": 500,
+        "section": "Marka – Logo",
+        "display": "🍎📱💻",
+        "hint": "Isırılmış meyve logosu"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "McDonald's",
+          "Burger King",
+          "KFC",
+          "Popeyes"
+        ],
+        "correct": 0,
+        "time": 15,
+        "points": 500,
+        "section": "Marka – Logo",
+        "display": "🍔🍟🟡🤡",
+        "hint": "Sarı M + palyaço maskot"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Adidas",
+          "Puma",
+          "Nike",
+          "Reebok"
+        ],
+        "correct": 2,
+        "time": 15,
+        "points": 500,
+        "section": "Marka – Logo",
+        "display": "✔️👟🏃",
+        "hint": "Tik işareti + 'Just Do It'"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Getir",
+          "Yemeksepeti",
+          "Trendyol Go",
+          "Migros Hemen"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Marka – Logo",
+        "display": "🟣🛵⏱️🛒",
+        "hint": "Mor renk + dakikalar içinde market"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Netflix",
+          "YouTube",
+          "Spotify",
+          "Twitch"
+        ],
+        "correct": 2,
+        "time": 20,
+        "points": 1000,
+        "section": "Marka – Logo",
+        "display": "🟢🎧🎵",
+        "hint": "Yeşil daire + müzik dinleme"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Mercedes",
+          "Ferrari",
+          "Lamborghini",
+          "Porsche"
+        ],
+        "correct": 1,
+        "time": 20,
+        "points": 1000,
+        "section": "Marka – Logo",
+        "display": "🐎🔴🏎️🇮🇹",
+        "hint": "Şaha kalkmış at + İtalyan spor araba"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "IKEA",
+          "Koçtaş",
+          "Bauhaus",
+          "Vivense"
+        ],
+        "correct": 0,
+        "time": 20,
+        "points": 1000,
+        "section": "Marka – Logo",
+        "display": "🟦🟨🪑🔧",
+        "hint": "Mavi-sarı + kendin kur mobilya"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Starbucks",
+          "Kahve Dünyası",
+          "Costa",
+          "Gloria Jean's"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Marka – Logo",
+        "display": "🧜‍♀️☕🟢",
+        "hint": "Yeşil logo + deniz kızı"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Turkcell",
+          "Vodafone",
+          "Türk Telekom",
+          "Superonline"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Marka – Logo",
+        "display": "🌼💛📱🇹🇷",
+        "hint": "Sarı-lacivert yerli GSM operatörü"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Lacoste",
+          "Puma",
+          "Jaguar",
+          "Peugeot"
+        ],
+        "correct": 1,
+        "time": 25,
+        "points": 2000,
+        "section": "Marka – Logo",
+        "display": "🐆🦘👟",
+        "hint": "Sıçrayan kedigil logosu + spor ayakkabı"
+      },
+      {
+        "text": "Bu hangi marka?",
+        "options": [
+          "Shell",
+          "Opet",
+          "BP",
+          "Total"
+        ],
+        "correct": 0,
+        "time": 25,
+        "points": 2000,
+        "section": "Marka – Logo",
+        "display": "🐚🟡🔴⛽",
+        "hint": "Deniz kabuğu logosu + akaryakıt"
+      }
+    ]
+  }
+]

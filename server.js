@@ -193,14 +193,23 @@ const MAX_AUD_LEN = 4.2 * 1024 * 1024; // data URL chars per audio (~3 MB binary
 const MAX_QUIZ_BYTES = 40 * 1024 * 1024; // total media (images + audio) per quiz
 let quizCache = null;
 let storeBroken = false; // data file exists but could not be read/parsed: never overwrite it
+// bundled extra quizzes (data/quizzes2.json): added to the list when a quiz with the same id is missing
+const EXTRA_FILE = path.join(__dirname, 'data', 'quizzes2.json');
+function mergeExtraQuizzes(list) {
+  try {
+    const extra = JSON.parse(fs.readFileSync(EXTRA_FILE, 'utf8'));
+    if (!Array.isArray(extra)) return;
+    for (const q of extra) if (q && q.id && !list.some(x => x.id === q.id)) list.push(q);
+  } catch (_) {}
+}
 function loadQuizzes() {
   if (quizCache) return quizCache;
   let raw;
   try { raw = fs.readFileSync(DATA_FILE, 'utf8'); } catch (e) {
     if (e.code === 'ENOENT') {
       // fresh persistent volume: start from the bundled sample quizzes (they are written on the first save)
-      if (SEED_FILE !== DATA_FILE) { try { const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')); if (Array.isArray(seed)) return (quizCache = seed); } catch (_) {} }
-      return (quizCache = []);
+      if (SEED_FILE !== DATA_FILE) { try { const seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')); if (Array.isArray(seed)) { quizCache = seed; mergeExtraQuizzes(quizCache); return quizCache; } } catch (_) {} }
+      quizCache = []; mergeExtraQuizzes(quizCache); return quizCache;
     }
     console.error('HATA: quiz dosyası okunamadı, kayıt devre dışı:', e.message);
     storeBroken = true; return (quizCache = []);
@@ -215,6 +224,7 @@ function loadQuizzes() {
     console.error(`HATA: ${DATA_FILE} bozuk (${e.message}). Yedek: ${bad}. Dosya düzeltilene kadar kayıt devre dışı.`);
     storeBroken = true; quizCache = [];
   }
+  mergeExtraQuizzes(quizCache);
   return quizCache;
 }
 // async, serialized writes so a large save does not block the event loop for running games
