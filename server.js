@@ -193,14 +193,24 @@ const MAX_AUD_LEN = 4.2 * 1024 * 1024; // data URL chars per audio (~3 MB binary
 const MAX_QUIZ_BYTES = 40 * 1024 * 1024; // total media (images + audio) per quiz
 let quizCache = null;
 let storeBroken = false; // data file exists but could not be read/parsed: never overwrite it
-// bundled extra quizzes (data/quizzes2.json): added to the list when a quiz with the same id is missing
+// bundled quizzes (data/quizzes.json, data/quizzes2.json): added when a quiz with the same id is missing,
+// and they replace a stored copy when the bundled one has a higher `rev` (so a redeploy can update an event quiz)
 const EXTRA_FILE = path.join(__dirname, 'data', 'quizzes2.json');
-function mergeExtraQuizzes(list) {
+function mergeBundled(list, file) {
   try {
-    const extra = JSON.parse(fs.readFileSync(EXTRA_FILE, 'utf8'));
-    if (!Array.isArray(extra)) return;
-    for (const q of extra) if (q && q.id && !list.some(x => x.id === q.id)) list.push(q);
+    const bundled = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (!Array.isArray(bundled)) return;
+    for (const q of bundled) {
+      if (!q || !q.id) continue;
+      const i = list.findIndex(x => x.id === q.id);
+      if (i < 0) list.push(q);
+      else if ((Number(q.rev) || 0) > (Number(list[i].rev) || 0)) list[i] = q;
+    }
   } catch (_) {}
+}
+function mergeExtraQuizzes(list) {
+  if (SEED_FILE !== DATA_FILE) mergeBundled(list, SEED_FILE);
+  mergeBundled(list, EXTRA_FILE);
 }
 function loadQuizzes() {
   if (quizCache) return quizCache;
@@ -313,7 +323,8 @@ function sanitizeQuiz(q) {
     questions.push(item);
   }
   const id = typeof q.id === 'string' && /^[\w-]{1,64}$/.test(q.id) ? q.id : crypto.randomUUID();
-  return { id, title, questions };
+  const rev = Number.isInteger(q.rev) && q.rev > 0 && q.rev < 1e6 ? q.rev : undefined; // keep the bundle revision on save
+  return rev ? { id, title, questions, rev } : { id, title, questions };
 }
 
 // ---------- Games (in-memory, single process) ----------
