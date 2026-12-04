@@ -60,6 +60,16 @@
     <audio id="qAudio" preload="auto"></audio>
     <button id="audioBtn" class="big hidden" type="button" style="margin:8px auto">Sesi çal</button>
     <div id="answers" class="answers"></div>
+    <form id="typed" class="typed hidden" autocomplete="off" novalidate>
+      <label id="typedLabel" for="typedInput" class="typed-label">Tahminin</label>
+      <div class="typed-row">
+        <input id="typedInput" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send">
+        <span id="typedUnit" class="typed-unit hidden"></span>
+      </div>
+      <div id="typedErr" class="error center" role="alert"></div>
+      <button id="typedSend" class="big" type="submit">Gönder</button>
+      <p class="muted center typed-note">Gönderdikten sonra değiştiremezsin.</p>
+    </form>
   </div>
 
   <div id="v-wait" class="card center hidden"><div class="bigtext" id="waitTitle">Cevabın alındı</div><p class="muted" id="waitMsg">Süre bitince host cevabı açıklayacak...</p></div>

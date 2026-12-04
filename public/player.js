@@ -71,7 +71,8 @@ function startPlayerAudio(q) {
 }
 $('audioBtn').onclick = () => { pAudio.play().then(() => $('audioBtn').classList.add('hidden')).catch(() => {}); };
 
-let curImgMemorize = false, myChoiceText = '';
+let curImgMemorize = false, myChoiceText = '', myTyped = '', curType = 'choice';
+const isTyped = (t) => t === 'estimate' || t === 'text';
 function buildAnswers(q) {
   const box = $('answers');
   box.innerHTML = '';
@@ -93,8 +94,43 @@ function buildAnswers(q) {
 }
 function showWait(title, msg) { $('waitTitle').textContent = title; $('waitMsg').textContent = msg; show('v-wait'); }
 function waitAnswered() {
-  showWait('Cevabın alındı', (myChoiceText ? 'Seçtiğin: ' + myChoiceText + '. ' : '') + 'Süre bitince host cevabı açıklayacak...');
+  showWait('Cevabın alındı', (myTyped || (myChoiceText ? 'Seçtiğin: ' + myChoiceText + '. ' : '')) + 'Süre bitince host cevabı açıklayacak...');
 }
+// typed question types (estimate / text): one input + Gönder, one submission per question
+let typedSent = false;
+function setupTyped(q) {
+  curType = q.type;
+  typedSent = false;
+  const inp = $('typedInput');
+  inp.value = ''; inp.disabled = false;
+  $('typedSend').disabled = false;
+  $('typedErr').textContent = '';
+  if (q.type === 'estimate') {
+    inp.setAttribute('inputmode', 'decimal'); inp.maxLength = 20; inp.placeholder = '0';
+    $('typedLabel').textContent = 'Sayı tahminin';
+  } else {
+    inp.setAttribute('inputmode', 'text'); inp.maxLength = 80; inp.placeholder = 'Cevabını yaz';
+    $('typedLabel').textContent = 'Cevabın';
+  }
+  const u = $('typedUnit');
+  u.textContent = q.type === 'estimate' ? (q.unit || '') : '';
+  u.classList.toggle('hidden', !u.textContent);
+}
+function openAnswerUi(q) {
+  const typed = isTyped(q.type);
+  $('typed').classList.toggle('hidden', !typed);
+  if (typed) { $('answers').innerHTML = ''; $('answers').classList.add('hidden'); setupTyped(q); }
+  else { curType = 'choice'; buildAnswers(q); $('answers').classList.remove('hidden'); }
+}
+$('typed').addEventListener('submit', (e) => {
+  e.preventDefault();
+  if (typedSent) return;
+  const v = $('typedInput').value.trim();
+  if (!v) { $('typedErr').textContent = curType === 'estimate' ? 'Bir sayı yaz.' : 'Cevabını yaz.'; return; }
+  typedSent = true; $('typedErr').textContent = '';
+  $('typedSend').disabled = true; $('typedInput').disabled = true;
+  socket.emit('player:answer', v);
+});
 // progress bar follows the server clock; stays frozen while the host pauses
 function setTimerBar(t) {
   const fill = $('timerFill');
@@ -111,14 +147,13 @@ function setTimerBar(t) {
 function openQuestionUi(q) {
   $('qMem').classList.add('hidden');
   if (curImgMemorize) { $('qImg').classList.add('hidden'); $('qImg').removeAttribute('src'); }
-  buildAnswers(q);
-  $('answers').classList.remove('hidden');
+  openAnswerUi(q);
   setTimerBar(q);
 }
 socket.on('question:start', (q) => {
   startPlayerAudio(q);
   myScore = myScore || 0;
-  myChoiceText = '';
+  myChoiceText = ''; myTyped = '';
   $('qNum').textContent = 'Soru ' + (q.index + 1) + ' / ' + q.total;
   $('qScore').textContent = myScore + ' puan';
   const dp = $('qDisplay');
@@ -131,7 +166,7 @@ socket.on('question:start', (q) => {
   clearInterval(qTimer);
   if (q.memorize) {
     // memory round: image shown, answers closed until the memorize time is over
-    $('answers').innerHTML = ''; $('answers').classList.add('hidden');
+    $('answers').innerHTML = ''; $('answers').classList.add('hidden'); $('typed').classList.add('hidden');
     const fill = $('timerFill'); fill.style.transition = 'none'; fill.style.transform = 'scaleX(1)'; void fill.offsetWidth;
     fill.style.transition = 'transform ' + q.memorize + 's linear'; fill.style.transform = 'scaleX(0)';
     $('pauseNote').classList.add('hidden');
@@ -141,8 +176,7 @@ socket.on('question:start', (q) => {
     tick(); qTimer = setInterval(tick, 250);
   } else {
     $('qMem').classList.add('hidden');
-    buildAnswers(q);
-    $('answers').classList.remove('hidden');
+    openAnswerUi(q);
     setTimerBar(q);
   }
   show('v-question');
@@ -163,7 +197,17 @@ socket.on('section:card', (c) => {
 });
 
 socket.on('answer:ack', (a) => {
-  if (a && a.choice !== undefined && !myChoiceText) myChoiceText = '';
+  if (a && a.ok === false) { // invalid input (e.g. not a number): the player can fix it and send again
+    typedSent = false;
+    $('typedInput').disabled = false; $('typedSend').disabled = false;
+    $('typedErr').textContent = a.error || 'Gönderilemedi.';
+    $('typedInput').focus();
+    return;
+  }
+  if (a && (a.type === 'estimate' || a.type === 'text') && a.text) {
+    myTyped = (a.type === 'estimate' ? 'Tahminin: ' : 'Cevabın: ') + a.text + '. ';
+    try { $('typedInput').blur(); } catch (e) {}
+  }
   waitAnswered();
 });
 
@@ -201,6 +245,14 @@ socket.on('question:end', (r) => {
     $('fbTitle').textContent = 'Süre doldu';
     $('fbPts').textContent = '+0';
     $('fbInfo').textContent = info;
+  } else if (r.type === 'estimate') {
+    const ok = r.points > 0;
+    fb.className = 'fb ' + (ok ? 'ok' : 'bad');
+    $('fbTitle').textContent = r.closest ? 'En yakın sendin!' : r.wasCorrect ? 'Harika tahmin!' : ok ? 'Fena değil' : 'Uzak kaldı';
+    $('fbPts').textContent = '+' + r.points;
+    $('fbInfo').textContent = 'Tahminin: ' + r.myText + '. ' + info + '. Fark: ' + r.diff + (r.wasCorrect && r.streak > 1 ? '. ' + r.streak + ' seri' : '');
+  } else if (r.type === 'text') {
+    setFeedback(r.wasCorrect, r.points, r.streak, 'Cevabın: ' + r.myText + '. ' + info + (r.wasCorrect && r.streak > 1 ? '. ' + r.streak + ' seri doğru' : ''));
   } else {
     setFeedback(r.wasCorrect, r.points, r.streak, info + (r.wasCorrect && r.streak > 1 ? `. ${r.streak} seri doğru` : ''));
   }

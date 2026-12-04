@@ -254,15 +254,38 @@ function sanitizeQuiz(q) {
   for (const x of q.questions) {
     if (!x || typeof x !== 'object') return null;
     const text = String(x.text || '').trim().slice(0, 200);
+    const type = x.type === 'estimate' || x.type === 'text' ? x.type : 'choice';
     const options = (Array.isArray(x.options) ? x.options : []).map(o => String(o || '').trim().slice(0, 100)).filter(Boolean);
-    if (!text || options.length < 2 || options.length > 4) return null;
     const correct = Number(x.correct);
-    if (!Number.isInteger(correct) || correct < 0 || correct >= options.length) return null;
+    if (!text) return null;
+    if (type === 'choice' && (options.length < 2 || options.length > 4 || !Number.isInteger(correct) || correct < 0 || correct >= options.length)) return null;
     const time = Math.min(120, Math.max(5, parseInt(x.time, 10) || 20));
     let points = x.points === undefined || x.points === null || x.points === '' ? 1000 : Number(x.points);
     if (!Number.isFinite(points)) points = 1000;
     points = Math.min(100000, Math.max(0, Math.round(points)));
     const item = { text, options, correct, time, points };
+    if (type !== 'choice') {
+      // options are optional here (kept only so the question can be switched back to multiple choice)
+      if (options.length < 2 || options.length > 4 || !Number.isInteger(correct) || correct < 0 || correct >= options.length) { delete item.options; delete item.correct; }
+      item.type = type;
+      if (type === 'estimate') {
+        if (x.answer === null || x.answer === undefined || x.answer === '' || typeof x.answer === 'boolean') return null;
+        const a = Number(x.answer);
+        if (!Number.isFinite(a) || Math.abs(a) > 1e15) return null;
+        item.answer = a;
+        if (x.answerMax !== undefined && x.answerMax !== null && x.answerMax !== '') {
+          const b = Number(x.answerMax);
+          if (!Number.isFinite(b) || Math.abs(b) > 1e15) return null;
+          if (b !== a) { item.answer = Math.min(a, b); item.answerMax = Math.max(a, b); }
+        }
+        const unit = String(x.unit || '').trim().slice(0, 12);
+        if (unit) item.unit = unit;
+      } else {
+        const acc = (Array.isArray(x.accepted) ? x.accepted : []).map(o => String(o == null ? '' : o).trim().slice(0, 100)).filter(Boolean).slice(0, 20);
+        if (!acc.length) return null;
+        item.accepted = acc;
+      }
+    }
     const section = String(x.section || '').trim().slice(0, 60);
     if (section) item.section = section;
     const hint = String(x.hint || '').trim().slice(0, 200);
@@ -302,6 +325,73 @@ function newPin() {
   return pin;
 }
 const keyOf = (name) => name.toLocaleLowerCase('tr');
+
+// ---------- question types: choice (default) | estimate | text ----------
+const qType = (q) => (q.type === 'estimate' || q.type === 'text' ? q.type : 'choice');
+// Turkish number input: "8.849" / "8849" / "8,5" / "1.234,5". A dot followed by exactly 3 digits is a thousands separator, a comma is the decimal mark.
+function parseNum(v) {
+  if (typeof v === 'number') return Number.isFinite(v) && Math.abs(v) <= 1e15 ? v : null;
+  if (typeof v !== 'string' || v.length > 40) return null;
+  let t = v.trim().replace(/[\s ']/g, '').replace(/−/g, '-');
+  if (!/^-?[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
+  const neg = t[0] === '-'; if (neg) t = t.slice(1);
+  let n;
+  if (t.includes(',')) {
+    if (t.split(',').length > 2) return null;
+    const [ip, fp] = t.split(',');
+    if (ip.includes('.') && !/^\d{1,3}(\.\d{3})+$/.test(ip)) return null;
+    if (!/^\d*$/.test(fp) || !/\d/.test(ip + fp)) return null;
+    n = Number(ip.replace(/\./g, '') + '.' + (fp || '0'));
+  } else if (t.includes('.')) {
+    const parts = t.split('.');
+    if (/^\d{1,3}(\.\d{3})+$/.test(t)) n = Number(parts.join(''));
+    else if (parts.length === 2 && /^\d*$/.test(parts[0]) && /^\d+$/.test(parts[1])) n = Number((parts[0] || '0') + '.' + parts[1]);
+    else return null;
+  } else n = Number(t);
+  if (neg) n = -n;
+  return Number.isFinite(n) && Math.abs(n) <= 1e15 ? n : null;
+}
+function fmtNum(n) {
+  const neg = n < 0;
+  const [ip, fp] = Math.abs(n).toFixed(6).replace(/\.?0+$/, '').split('.');
+  return (neg ? '-' : '') + ip.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (fp ? ',' + fp : '');
+}
+const withUnit = (txt, unit) => txt + (unit ? ' ' + unit : '');
+function estRange(q) { const lo = q.answer, hi = q.answerMax != null && q.answerMax >= q.answer ? q.answerMax : q.answer; return [lo, hi]; }
+function estText(q) { const [lo, hi] = estRange(q); return withUnit(lo === hi ? fmtNum(lo) : fmtNum(lo) + '–' + fmtNum(hi), q.unit); }
+function estError(q, v) { const [lo, hi] = estRange(q); return v < lo ? lo - v : v > hi ? v - hi : 0; }
+function estRel(q, err) { const [lo, hi] = estRange(q); return err / Math.max(Math.abs((lo + hi) / 2), 1); }
+// typed answers: Turkish-aware lowercase, no diacritics, no punctuation, single spaces
+function normText(s) {
+  return String(s).toLocaleLowerCase('tr').replace(/ı/g, 'i').normalize('NFD').replace(/\p{M}/gu, '')
+    .replace(/[^\p{L}\p{N}\s]/gu, '').replace(/\s+/g, ' ').trim();
+}
+function levenshtein(a, b, max) {
+  if (Math.abs(a.length - b.length) > max) return max + 1;
+  let prev = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const cur = [i]; let rowMin = i;
+    for (let j = 1; j <= b.length; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (cur[j] < rowMin) rowMin = cur[j];
+    }
+    if (rowMin > max) return max + 1;
+    prev = cur;
+  }
+  return prev[b.length];
+}
+function textMatches(q, input) {
+  const n = normText(input);
+  if (!n) return false;
+  for (const a of q.accepted) {
+    const na = normText(a);
+    if (!na) continue;
+    if (n === na) return true;
+    const tol = Math.max(1, Math.floor(na.length * 0.2));
+    if (na.length > 4 && levenshtein(n, na, tol) <= tol) return true;
+  }
+  return false;
+}
 const room = (g) => 'game:' + g.pin;
 const proom = (g) => 'players:' + g.pin;
 
@@ -387,25 +477,29 @@ function currentMemorize(game) {
 }
 function openFields(game) {
   const q = game.quiz.questions[game.qIndex];
-  return { text: q.text, options: q.options, count: q.options.length, points: q.points, ...timing(game) };
+  const type = qType(q);
+  if (type !== 'choice') return { text: q.text, type, unit: q.unit || '', count: 0, points: q.points, ...timing(game) };
+  return { text: q.text, type, options: q.options, count: q.options.length, points: q.points, ...timing(game) };
 }
 function memLeft(game) { return Math.max(1, Math.round((game.memEnd - Date.now()) / 1000)); }
 function playerPayload(game) {
   const q = game.quiz.questions[game.qIndex];
   const mem = game.state === 'memorize';
+  const type = qType(q);
   const out = {
-    index: game.qIndex, total: game.quiz.questions.length, count: q.options.length, section: effSection(game.quiz, game.qIndex),
+    index: game.qIndex, total: game.quiz.questions.length, count: type === 'choice' ? q.options.length : 0, type, unit: type === 'estimate' ? (q.unit || '') : '',
+    section: effSection(game.quiz, game.qIndex),
     display: q.display || '', memorize: mem ? memLeft(game) : 0,
     hasHint: !!q.hint, ...imgInfo(game), ...audioInfo(game, false),
   };
-  if (!mem) { out.options = q.options; Object.assign(out, timing(game)); }
+  if (!mem) { if (type === 'choice') out.options = q.options; Object.assign(out, timing(game)); }
   return out;
 }
 function hostPayload(game) {
   const q = game.quiz.questions[game.qIndex];
   const mem = game.state === 'memorize';
   const out = {
-    index: game.qIndex, total: game.quiz.questions.length, section: effSection(game.quiz, game.qIndex), display: q.display || '',
+    index: game.qIndex, total: game.quiz.questions.length, section: effSection(game.quiz, game.qIndex), display: q.display || '', type: qType(q),
     hasHint: !!q.hint, memorize: mem ? memLeft(game) : 0,
     ...imgInfo(game), ...audioInfo(game, true),
   };
@@ -456,7 +550,10 @@ function openQuestion(game) {
   beginClock(game);
   const q = game.quiz.questions[game.qIndex];
   io.to(game.hostId).emit('question:open', openFields(game));
-  io.to(proom(game)).emit('question:open', { options: q.options, count: q.options.length, ...timing(game) });
+  const type = qType(q);
+  io.to(proom(game)).emit('question:open', type === 'choice'
+    ? { type, options: q.options, count: q.options.length, ...timing(game) }
+    : { type, unit: type === 'estimate' ? (q.unit || '') : '', count: 0, ...timing(game) });
 }
 
 // time is up (or the host ended it): answers lock, nothing is revealed yet
@@ -468,14 +565,47 @@ function lockQuestion(game) {
   io.to(room(game)).emit('question:locked', { answered: answeredConnected(game), total: connectedCount(game) });
 }
 
+// estimate questions are scored at reveal because the bonus depends on every other guess (server time only)
+function scoreEstimate(game, q) {
+  const rows = [];
+  for (const [key, a] of game.answers) {
+    const p = game.players.get(key);
+    if (!p || !p.last) continue;
+    const err = estError(q, a.value);
+    rows.push({ p, a, err, rel: estRel(q, err) });
+  }
+  const minErr = rows.length ? Math.min(...rows.map(r => r.err)) : 0;
+  const step = Math.round(q.points * 0.05);
+  for (const r of rows) {
+    const acc = Math.round(q.points * Math.max(0, 1 - r.rel / 0.5)); // 50% off or worse = 0
+    const closest = r.err === minErr; // ties share the bonus
+    let pts = acc;
+    if (closest) pts += Math.round(q.points * 0.2);
+    if (acc > 0) pts += Math.round(q.points * 0.05 * (1 - r.a.frac)); // small speed tie-break
+    const good = r.rel <= 0.1;
+    if (good) { r.p.streak++; pts += Math.min(r.p.streak - 1, 5) * step; } else r.p.streak = 0;
+    r.p.score += pts;
+    Object.assign(r.p.last, { correct: good, points: pts, err: r.err, closest });
+  }
+  return rows;
+}
+function diffText(q, v) {
+  const [lo, hi] = estRange(q);
+  const err = estError(q, v);
+  if (err === 0) return lo === hi ? 'Tam isabet' : 'Aralığın içinde';
+  return (v > hi ? '+' : '-') + withUnit(fmtNum(err), q.unit);
+}
 // the host reveals the answer
 function revealAnswer(game) {
   if (game.state !== 'locked') return;
   game.state = 'results';
   game.revealed.add(game.qIndex);
   const q = game.quiz.questions[game.qIndex];
-  const dist = q.options.map(() => 0);
-  for (const a of game.answers.values()) dist[a.choice]++;
+  const type = qType(q);
+  const estRows = type === 'estimate' ? scoreEstimate(game, q) : null;
+  const dist = type === 'choice' ? q.options.map(() => 0) : [];
+  if (type === 'choice') for (const a of game.answers.values()) dist[a.choice]++;
+  const answerText = type === 'estimate' ? estText(q) : type === 'text' ? q.accepted[0] : q.options[q.correct];
   const rank = ranking(game);
   const byKey = new Map(rank.map(r => [r.key, r]));
   const withMove = (r) => {
@@ -489,17 +619,39 @@ function revealAnswer(game) {
     const last = p.last || { answered: false, correct: false, points: 0 };
     if (!last.answered) p.streak = 0; // skipping a question breaks the streak
     p.lastEnd = {
-      correct: q.correct, correctText: q.options[q.correct], answered: last.answered, wasCorrect: last.correct, points: last.points,
+      type, correct: type === 'choice' ? q.correct : -1, correctText: answerText, answered: last.answered, wasCorrect: last.correct, points: last.points,
       score: p.score, rank: byKey.get(p.key).rank, total: rank.length, streak: p.streak, top: top5,
     };
+    if (last.answered && type === 'estimate') {
+      p.lastEnd.myText = withUnit(fmtNum(last.value), q.unit);
+      p.lastEnd.diff = diffText(q, last.value);
+      p.lastEnd.closest = !!last.closest;
+    } else if (last.answered && type === 'text') p.lastEnd.myText = last.text;
     if (p.connected) io.to(p.sid).emit('question:end', p.lastEnd);
   }
   game.lastResults = {
-    correct: q.correct, distribution: dist, options: q.options, text: q.text,
+    type, correct: type === 'choice' ? q.correct : -1, distribution: dist, options: type === 'choice' ? q.options : [], text: q.text, answerText,
     revealImage: q.revealImage ? `/img/${game.pin}/${game.qIndex}?reveal=1` : '',
     last: game.qIndex === game.quiz.questions.length - 1,
     top: rank.slice(0, 10).map(withMove), total: rank.length,
   };
+  if (type === 'estimate') {
+    game.lastResults.answered = estRows.length;
+    game.lastResults.closest = estRows.slice().sort((x, y) => x.err - y.err || x.a.frac - y.a.frac || x.p.name.localeCompare(y.p.name, 'tr')).slice(0, 5)
+      .map(r => ({ name: r.p.name, text: withUnit(fmtNum(r.a.value), q.unit), diff: diffText(q, r.a.value), exact: r.err === 0 }));
+  } else if (type === 'text') {
+    let right = 0, n = 0;
+    const wrong = new Map();
+    for (const a of game.answers.values()) {
+      n++;
+      if (a.correct) { right++; continue; }
+      const w = wrong.get(a.norm); if (w) w.count++; else wrong.set(a.norm, { text: a.text, count: 1 });
+    }
+    game.lastResults.answered = n;
+    game.lastResults.correctCount = right;
+    game.lastResults.pct = n ? Math.round(100 * right / n) : 0;
+    game.lastResults.wrong = [...wrong.values()].sort((x, y) => y.count - x.count || x.text.localeCompare(y.text, 'tr')).slice(0, 5);
+  }
   if (game.hostId) io.to(game.hostId).emit('question:results', game.lastResults);
 }
 
@@ -808,7 +960,7 @@ io.on('connection', (socket) => {
     if (st === 'section') s.emit('section:card', game.card);
     else if (st === 'memorize') s.emit('question:start', playerPayload(game));
     else if (st === 'question') {
-      if (p.last && p.last.answered) s.emit('answer:ack', { ok: true, choice: p.last.choice });
+      if (p.last && p.last.answered) s.emit('answer:ack', p.last.ack || { ok: true, choice: p.last.choice });
       else s.emit('question:start', playerPayload(game));
       if (game.hintShown) s.emit('question:hint', { text: game.quiz.questions[game.qIndex].hint });
       queueProgress(game);
@@ -823,7 +975,36 @@ io.on('connection', (socket) => {
     if (!game || game.state !== 'question') return;
     const p = game.players.get(socket.data.playerKey);
     if (!p || p.sid !== socket.id || game.answers.has(p.key)) return;
+    if (!hit('ans:' + socket.id, 30, 10000)) return; // one valid answer per question; this only limits retries after invalid input
     const q = game.quiz.questions[game.qIndex];
+    const type = qType(q);
+    if (type !== 'choice') {
+      const frac = game.qTotal > 0 ? Math.min(activeElapsed(game), game.qTotal) / game.qTotal : 1; // server time only, paused time excluded
+      if (type === 'estimate') {
+        const v = parseNum(choice);
+        if (v === null) return socket.emit('answer:ack', { ok: false, error: 'Geçerli bir sayı yaz.' });
+        const ack = { ok: true, type, value: v, text: withUnit(fmtNum(v), q.unit) };
+        p.last = { answered: true, correct: false, points: 0, value: v, ack };
+        game.answers.set(p.key, { value: v, frac });
+        socket.emit('answer:ack', ack);
+      } else {
+        const text = typeof choice === 'string' ? choice.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '';
+        if (!normText(text)) return socket.emit('answer:ack', { ok: false, error: 'Cevabını yaz.' });
+        const correct = textMatches(q, text);
+        let points = 0;
+        if (correct) {
+          p.streak++;
+          points = Math.round(q.points * (1 - frac * 0.7)) + Math.min(p.streak - 1, 5) * Math.round(q.points * 0.05);
+          p.score += points;
+        } else p.streak = 0;
+        const ack = { ok: true, type, text };
+        p.last = { answered: true, correct, points, text, ack };
+        game.answers.set(p.key, { text, norm: normText(text), correct });
+        socket.emit('answer:ack', ack);
+      }
+      queueProgress(game);
+      return;
+    }
     choice = Number(choice);
     if (!Number.isInteger(choice) || choice < 0 || choice >= q.options.length) return;
     const elapsed = Math.min(activeElapsed(game), game.qTotal); // server time only, paused time excluded

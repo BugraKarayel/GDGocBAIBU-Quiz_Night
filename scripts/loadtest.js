@@ -1,5 +1,6 @@
 // Host parolası için HOST_PASSWORD ortam değişkenini ayarlayın (localhost'ta parolasız sunucuda gerekmez).
 // Kullanım: node scripts/loadtest.js [sunucuUrl] [oyuncuSayisi]   (QUIZ=<başlıkta geçen metin> ile belirli quiz seçilir)
+// Soru tipleri: çoktan seçmeli (rastgele şık), sayı tahmini (rastgele sayı), yazılı cevap (küçük bir listeden rastgele metin).
 // Bir oyun oluşturur, N sahte oyuncuyu kademeli katar, katılanlara tüm soruları rastgele cevaplatır.
 // Host akışı elle ilerler: bölüm kartı -> (ezber) -> süreyi bitir -> cevabı göster (sonuç + sıralama) -> sonraki; script host gibi her adımda game:next yollar.
 const { io } = require('socket.io-client');
@@ -8,6 +9,7 @@ const N = parseInt(process.argv[3], 10) || 100;
 const BATCH = 50, BATCH_GAP = 300;
 let TOTAL_TIMEOUT = 120000;
 const STEP_GAP = 400; // sunucu 250 ms'den sık game:next isteklerini yok sayar
+const TEXTS = ['Nike', 'Coca Cola', 'Ağaç yaşken eğilir', 'Apple', 'Twitter', 'Demir tavında dövülür', 'bilmiyorum', 'Şişli', 'IKEA', 'Kola'];
 const wait = (ms) => new Promise(r => setTimeout(r, ms));
 const emit = (s, ev, d, ms = 15000) => new Promise(r => {
   const t = setTimeout(() => r({ ok: false, error: 'zaman aşımı (' + ev + ')' }), ms);
@@ -43,12 +45,15 @@ const connect = (ms = 15000) => new Promise((resolve, reject) => {
   const joinOne = async (i) => {
     let s;
     try { s = await connect(); } catch (e) { return fail(e.message); }
-    const answer = (count) => {
-      setTimeout(() => { const sent = Date.now(); answers++; s.once('answer:ack', () => { acks++; lat.push(Date.now() - sent); }); s.emit('player:answer', Math.floor(Math.random() * count)); }, Math.random() * 1500);
+    // soru tipine göre cevap: çoktan seçmeli = rastgele şık, sayı tahmini = makul aralıkta rastgele sayı, yazılı = küçük listeden rastgele metin
+    const payload = (q) => q.type === 'estimate' ? String(Math.floor(Math.random() * 200000) / (Math.random() < 0.5 ? 1 : 100)).replace('.', ',')
+      : q.type === 'text' ? TEXTS[Math.floor(Math.random() * TEXTS.length)] : Math.floor(Math.random() * q.count);
+    const answer = (q) => {
+      setTimeout(() => { const sent = Date.now(); answers++; s.once('answer:ack', () => { acks++; lat.push(Date.now() - sent); }); s.emit('player:answer', payload(q)); }, Math.random() * 1500);
     };
     // ezber sorularında cevap, ezber bitip question:open gelince verilir
-    s.on('question:start', (q) => { if (q.memorize) memQ++; else answer(q.count); });
-    s.on('question:open', (q) => answer(q.count));
+    s.on('question:start', (q) => { if (q.memorize) memQ++; else answer(q); });
+    s.on('question:open', (q) => answer(q));
     s.on('section:card', () => cards++);
     s.on('question:end', (r) => { ends++; if (r.top && r.top.length) playerTop++; });
     s.on('game:final', () => finals++);

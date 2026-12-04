@@ -139,11 +139,34 @@ async function uploadAudio(dataUrl) {
 }
 
 // ---------- editor ----------
-function blankQ() { return { text: '', options: ['', '', '', ''], correct: 0, time: 20, points: 1000 }; }
+function blankQ() { return { type: 'choice', text: '', options: ['', '', '', ''], correct: 0, time: 20, points: 1000 }; }
+const QTYPES = [['choice', 'Çoktan seçmeli'], ['estimate', 'Sayı tahmini'], ['text', 'Yazılı cevap']];
+// same rules as the server: "8.849" (dot + exactly 3 digits = thousands), "8,5", "1.234,5"
+function parseNumInput(v) {
+  const t = String(v == null ? '' : v).trim().replace(/[\s']/g, '');
+  if (!t || !/^-?[\d.,]+$/.test(t) || !/\d/.test(t)) return null;
+  const neg = t[0] === '-', u = neg ? t.slice(1) : t;
+  let n;
+  if (u.includes(',')) {
+    const p = u.split(',');
+    if (p.length > 2 || (p[0].includes('.') && !/^\d{1,3}(\.\d{3})+$/.test(p[0])) || !/^\d*$/.test(p[1])) return null;
+    n = Number(p[0].replace(/\./g, '') + '.' + (p[1] || '0'));
+  } else if (u.includes('.')) {
+    if (/^\d{1,3}(\.\d{3})+$/.test(u)) n = Number(u.replace(/\./g, ''));
+    else if (/^\d*\.\d+$/.test(u)) n = Number((u[0] === '.' ? '0' : '') + u);
+    else return null;
+  } else n = Number(u);
+  return Number.isFinite(n) ? (neg ? -n : n) : null;
+}
+function setTypeVis(box, type) {
+  box.querySelector('.f-choice').classList.toggle('hidden', type !== 'choice');
+  box.querySelector('.f-est').classList.toggle('hidden', type !== 'estimate');
+  box.querySelector('.f-text').classList.toggle('hidden', type !== 'text');
+}
 function openEditor(q) {
   if (editing) editing.questions.forEach(revokeAudio);
   editing = q ? JSON.parse(JSON.stringify(q)) : { title: '', questions: [blankQ()] };
-  editing.questions.forEach((x, i) => { while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; if (x.revealImage && q) x.revOrig = i; if (x.audio && q) { x.audOrig = i; setupAudio(x); } });
+  editing.questions.forEach((x, i) => { if (!x.type) x.type = 'choice'; if (!Array.isArray(x.options)) x.options = []; if (typeof x.correct !== 'number') x.correct = 0; while (x.options.length < 4) x.options.push(''); if (x.image && q) x.orig = i; if (x.revealImage && q) x.revOrig = i; if (x.audio && q) { x.audOrig = i; setupAudio(x); } });
   $('qzTitle').value = editing.title;
   renderEditor();
   show('v-edit');
@@ -153,6 +176,11 @@ function syncEditor() {
   document.querySelectorAll('.qedit').forEach((box, i) => {
     const q = editing.questions[i];
     q.text = box.querySelector('.qt').value;
+    q.type = box.querySelector('.qtype').value;
+    q.answer = box.querySelector('.eans').value;
+    q.answerMax = box.querySelector('.emax').value;
+    q.unit = box.querySelector('.eunit').value;
+    q.accepted = box.querySelector('.acc').value.split('\n');
     q.time = parseInt(box.querySelector('.tm').value, 10) || 20;
     const pv = box.querySelector('.pt').value.trim();
     q.points = pv === '' ? 1000 : Math.max(0, Math.round(Number(pv)) || 0);
@@ -185,6 +213,26 @@ function renderEditor() {
     box.appendChild(head);
     const qt = el('input', 'qt'); qt.placeholder = 'Soru metni'; qt.maxLength = 200; qt.value = q.text; qt.style.marginTop = '8px';
     box.appendChild(qt);
+    const tr = el('div', 'row'); tr.style.marginTop = '8px';
+    tr.appendChild(el('span', 'muted', 'Soru tipi:'));
+    const qtype = el('select', 'qtype'); qtype.style.width = 'auto';
+    QTYPES.forEach(([v, l]) => { const o = el('option', null, l); o.value = v; if ((q.type || 'choice') === v) o.selected = true; qtype.appendChild(o); });
+    qtype.onchange = () => setTypeVis(box, qtype.value);
+    tr.appendChild(qtype);
+    box.appendChild(tr);
+    const est = el('div', 'metagrid f-est');
+    const mkE = (cls, label, ph, val, max, mode) => { const w = el('label', 'metaf'); w.appendChild(el('span', 'muted', label)); const inp = el('input', cls); inp.maxLength = max; inp.placeholder = ph; inp.value = val == null ? '' : val; if (mode) inp.setAttribute('inputmode', mode); w.appendChild(inp); est.appendChild(w); return inp; };
+    mkE('eans', 'Cevap', '8849', q.answer, 20, 'decimal');
+    mkE('emax', 'Üst sınır (opsiyonel)', 'Aralık için, örn. 15', q.answerMax, 20, 'decimal');
+    mkE('eunit', 'Birim', 'm, L, dk, yıl', q.unit, 12);
+    est.appendChild(el('div', 'muted', 'Üst sınır girilirse doğru cevap aralıktır (örn. 12–15). Ondalık için virgül kullan; nokta + 3 hane binlik ayıraçtır.'));
+    box.appendChild(est);
+    const txt = el('div', 'f-text'); txt.style.marginTop = '8px';
+    txt.appendChild(el('span', 'muted', 'Kabul edilen cevaplar (her satıra bir tane, ilki ekranda gösterilir)'));
+    const acc = document.createElement('textarea'); acc.className = 'acc'; acc.rows = 3; acc.value = (q.accepted || []).join('\n');
+    txt.appendChild(acc);
+    txt.appendChild(el('div', 'muted', 'Büyük/küçük harf, Türkçe karakter ve noktalama farkı yok sayılır; küçük yazım hataları kabul edilir.'));
+    box.appendChild(txt);
     const meta = el('div', 'metagrid');
     const mk = (cls, label, ph, val, max) => { const w = el('label', 'metaf'); w.appendChild(el('span', 'muted', label)); const inp = el('input', cls); inp.maxLength = max; inp.placeholder = ph; inp.value = val || ''; w.appendChild(inp); meta.appendChild(w); return inp; };
     mk('sec', 'Bölüm', 'Boş bırakılırsa önceki bölüm sürer', q.section, 60);
@@ -252,15 +300,18 @@ function renderEditor() {
       lab.append(cb, document.createTextNode('Oyuncuların telefonunda da çal'));
       box.appendChild(lab);
     }
+    const fch = el('div', 'f-choice');
+    box.appendChild(fch);
     q.options.forEach((o, j) => {
       const r = el('div', 'optrow');
       const radio = document.createElement('input'); radio.type = 'radio'; radio.name = 'c' + i; radio.value = j; radio.checked = q.correct === j; radio.title = 'Doğru cevap';
       const sh = el('span', 'shape opt' + j, SHAPES[j]);
       const inp = el('input', 'ot'); inp.maxLength = 100; inp.value = o; inp.placeholder = j < 2 ? `Seçenek ${j + 1} (zorunlu)` : `Seçenek ${j + 1} (isteğe bağlı)`;
       r.append(radio, sh, inp);
-      box.appendChild(r);
+      fch.appendChild(r);
     });
-    box.appendChild(el('div', 'muted', 'Doğru cevabı soldaki daireyle işaretle. Boş seçenekler yok sayılır.'));
+    fch.appendChild(el('div', 'muted', 'Doğru cevabı soldaki daireyle işaretle. Boş seçenekler yok sayılır.'));
+    setTypeVis(box, q.type || 'choice');
     list.appendChild(box);
   });
 }
@@ -275,10 +326,33 @@ $('saveQuiz').onclick = () => {
     // drop empty options but keep the correct index pointing at the same option
     const opts = [], map = {};
     q.options.forEach((o, j) => { if (o.trim()) { map[j] = opts.length; opts.push(o.trim()); } });
+    const type = q.type || 'choice';
     if (!q.text.trim()) return flash(`Soru ${i + 1}: soru metni boş.`);
-    if (opts.length < 2) return flash(`Soru ${i + 1}: en az 2 seçenek gerekli.`);
-    if (!(q.correct in map)) return flash(`Soru ${i + 1}: doğru cevap boş bir seçenek.`);
+    if (type === 'choice') {
+      if (opts.length < 2) return flash(`Soru ${i + 1}: en az 2 seçenek gerekli.`);
+      if (!(q.correct in map)) return flash(`Soru ${i + 1}: doğru cevap boş bir seçenek.`);
+    }
     const item = { text: q.text.trim(), options: opts, correct: map[q.correct], time: q.time, points: q.points === undefined ? 1000 : q.points };
+    if (type !== 'choice') {
+      item.type = type;
+      // options are kept (unused) so the question can be switched back; dropped if they are not a valid set
+      if (opts.length < 2 || !(q.correct in map)) { delete item.options; delete item.correct; }
+      if (type === 'estimate') {
+        const a = parseNumInput(q.answer);
+        if (a === null) return flash(`Soru ${i + 1}: cevap geçerli bir sayı olmalı.`);
+        item.answer = a;
+        if (String(q.answerMax || '').trim()) {
+          const b = parseNumInput(q.answerMax);
+          if (b === null) return flash(`Soru ${i + 1}: üst sınır geçerli bir sayı olmalı.`);
+          if (b !== a) { item.answer = Math.min(a, b); item.answerMax = Math.max(a, b); }
+        }
+        if (q.unit && q.unit.trim()) item.unit = q.unit.trim();
+      } else {
+        const acc = (q.accepted || []).map(s => s.trim()).filter(Boolean);
+        if (!acc.length) return flash(`Soru ${i + 1}: en az bir kabul edilen cevap gerekli.`);
+        item.accepted = acc;
+      }
+    }
     if (q.image) item.image = q.image;
     if (q.revealImage) item.revealImage = q.revealImage;
     if (q.section && q.section.trim()) item.section = q.section.trim();
@@ -430,7 +504,10 @@ function applyOpen(q) {
   $('hqText').textContent = q.text;
   $('hqText').classList.remove('hidden');
   const box = $('hqOpts'); box.innerHTML = '';
-  q.options.forEach((o, i) => {
+  box.classList.toggle('typed', q.type === 'estimate' || q.type === 'text');
+  if (q.type === 'estimate') box.appendChild(el('div', 'tp-wait', 'Sayı tahmini: cevaplar telefonlardan geliyor' + (q.unit ? ' (' + q.unit + ')' : '') + '.'));
+  else if (q.type === 'text') box.appendChild(el('div', 'tp-wait', 'Yazılı cevap: cevaplar telefonlardan geliyor.'));
+  else (q.options || []).forEach((o, i) => {
     const d = el('div', 'hopt opt' + i);
     d.append(el('span', 'shape', SHAPES[i]), el('span', 'hlabel', o));
     box.appendChild(d);
@@ -523,6 +600,28 @@ socket.on('question:progress', (p) => {
   if (phase === 'locked') setStatus(`Süre doldu. ${p.answered} / ${p.total} kişi cevapladı`);
 });
 
+// estimate / text reveal: the correct answer, then the 5 closest guesses or the most common wrong answers (textContent only, never innerHTML)
+function renderTypedResults(r) {
+  const box = $('hqOpts'); box.innerHTML = ''; box.classList.add('typed');
+  const ans = el('div', 'tp-ans');
+  ans.append(el('div', 'tp-label', 'Doğru cevap'), el('div', 'tp-big', r.answerText || ''));
+  box.appendChild(ans);
+  const list = (head, rows) => {
+    box.appendChild(el('div', 'tp-head', head));
+    const ul = el('ul', 'tp-list');
+    rows.forEach(x => { const li = el('li'); li.append(...x); ul.appendChild(li); });
+    box.appendChild(ul);
+  };
+  if (r.type === 'estimate') {
+    box.appendChild(el('div', 'tp-stat', r.answered + ' tahmin geldi'));
+    if (r.closest && r.closest.length) list('En yakın tahminler', r.closest.map(c => [el('span', 'tn', c.name), el('span', 'tv', c.text), el('span', 'td', c.diff)]));
+  } else {
+    box.appendChild(el('div', 'tp-stat', '%' + r.pct + ' doğru (' + r.correctCount + ' / ' + r.answered + ')'));
+    if (r.wrong && r.wrong.length) list('En çok yazılan yanlış cevaplar', r.wrong.map(w => [el('span', 'tn', w.text), el('span', 'td', w.count + ' kişi')]));
+    else if (r.answered) box.appendChild(el('div', 'tp-head', 'Yanlış cevap yok.'));
+  }
+}
+
 socket.on('question:results', (r) => {
   stopHostAudio();
   phase = 'results';
@@ -530,7 +629,8 @@ socket.on('question:results', (r) => {
   $('cd').textContent = ''; $('cd').classList.remove('paused'); setTimerFill(0);
   setStatus('');
   setResultsMode(true);
-  document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => {
+  if (r.type === 'estimate' || r.type === 'text') renderTypedResults(r);
+  else document.querySelectorAll('#hqOpts .hopt').forEach((d, i) => {
     d.classList.toggle('dim', i !== r.correct);
     d.classList.toggle('right', i === r.correct);
     d.querySelectorAll('.cnt').forEach(x => x.remove());

@@ -35,7 +35,11 @@ Canlı etkinlikler için akış tamamen host kontrolündedir; hiçbir adım kend
 - **Büyük metin/emoji:** `display` (en fazla 60 karakter) host ekranında ve telefonlarda çok büyük, ortalanmış gösterilir. Telefonlarda soru metni yoktur; `display` bulmacanın kendisi olduğu için gösterilir. Telefonda cevap düğmelerinde seçenek metni de yazar.
 - **Hızlı Düşün (ezber):** `memorizeSeconds` (0-60) > 0 ve soruda görsel varsa görsel o süre boyunca host ve telefonlarda tam boy gösterilir (cevap kapalı), sonra gizlenir; seçenekler ve süre başlar. Devam eden sorular görselsiz olabilir. Host "Ezberi geç" ile erkenden bitirebilir.
 - **Cevap görseli:** `revealImage` ("Cevap görseli" yükleme) yalnızca host "Cevabı göster"e bastıktan sonra `/img/<PIN>/<soru>?reveal=1` adresinden sunulur ve sonuç ekranında gösterilir.
-- **Örnek:** "Etkinlik – Quiz Night" quizi (31 soru; Klasik, En Yakın Tahmin, Emoji, Marka-Logo, Görsel Bütünlük, Hızlı Düşün, Sesli Soru bölümleri) hazır gelir. "Sesli Soru" bölümündeki soru yer tutucudur; düzenleyiciden ses ve seçenekleri ekleyin.
+- **Soru tipleri:** her soruda `type` alanı vardır (editörde "Soru tipi"): `"choice"` (varsayılan, çoktan seçmeli), `"estimate"` (sayı tahmini) veya `"text"` (yazılı cevap). Bölüm kartı, ezber, süre, ipucu, görsel/ses ve "Cevabı göster" akışı üç tipte de aynıdır; host açık soruda yalnızca cevap sayısını görür, doğru cevap ve tahminler oyunculara/host'a ancak "Cevabı göster"de gider.
+  - **En yakın tahmin (`estimate`):** alanlar `answer` (sayı), isteğe bağlı `answerMax` (verilirse doğru cevap `[answer, answerMax]` aralığıdır, örn. 12–15) ve `unit` (m, L, dk, yıl...). Telefonda sayısal giriş + birim + "Gönder"; `8.849`, `8849`, `8,5` kabul edilir (noktadan sonra tam 3 hane binlik ayıraç, virgül ondalıktır). Bir kez gönderilir, değiştirilemez. Puan "Cevabı göster"de hesaplanır: hata = aralığın dışındaysa en yakın uca uzaklık (içindeyse 0), göreli hata = hata / max(|doğru cevap|, 1); doğruluk puanı = puan × max(0, 1 − göreli hata / 0.5) (%50 ve üzeri hata = 0). En küçük hatalı oyuncu(lar) (beraberlikte paylaşılır) +%20 bonus alır; hıza göre en fazla +%5 küçük bir fark eklenir (yalnızca puan alanlara). Göreli hata ≤ %10 ise tahmin seri için "doğru" sayılır (seri bonusu normal). Zaman yalnızca sunucuda ölçülür. Host ekranında önce büyük doğru cevap, sonra en yakın 5 tahmin (ad, tahmin, fark) ve sıralama görünür.
+  - **Yazılı cevap (`text`):** alan `accepted` (kabul edilen cevaplar; ilki ekranda gösterilen cevaptır). Telefonda metin kutusu (en fazla 80 karakter) + "Gönder"; bir kez gönderilir. Eşleştirme: iki taraf da Türkçe uyumlu küçük harfe çevrilir, aksan/şapka (ç→c, ğ→g, ı→i, ö→o, ş→s, ü→u, â→a...) ve noktalama kaldırılır, boşluklar tekilleştirilir; eşitse ya da 4 karakterden uzun cevaplarda Levenshtein uzaklığı ≤ max(1, ⌊uzunluk × 0,2⌋) ise (yazım hatası toleransı) doğrudur. Puan çoktan seçmeliyle aynıdır (hıza göre %30-%100 + seri). Host ekranında doğru cevap, "% doğru" ve en sık yazılan 5 yanlış cevap (sayısıyla) görünür. Oyuncu metinleri ekrana yalnızca `textContent` ile yazılır.
+  - `options`/`correct` bu tiplerde kullanılmaz ama veride bırakılabilir (soru tekrar çoktan seçmeliye çevrilebilsin diye).
+- **Örnek:** "Etkinlik – Quiz Night" quizi (31 soru; Klasik, En Yakın Tahmin, Emoji, Marka-Logo, Görsel Bütünlük, Hızlı Düşün, Sesli Soru bölümleri) hazır gelir. "Sesli Soru" bölümündeki soru yer tutucudur; düzenleyiciden ses ve seçenekleri ekleyin. "En Yakın Tahmin" soruları `estimate`, "Emoji Tahmin – Atasözü" ve "Marka – Logo" soruları `text` tipindedir (aynı değişiklik `data/quizzes2.json` içindeki "Etkinlik – 60 Soru" quizinde de yapılmıştır).
 
 ## Soru görselleri
 
@@ -49,7 +53,7 @@ Her soruya isteğe bağlı ses eklenebilir ("Ses ekle"; MP3, OGG, WAV, M4A/AAC, 
 
 ## Puanlama
 
-Doğru cevap, sorunun azami puanının (varsayılan 1000) %30-%100'ü kadar puan kazandırır (ne kadar hızlıysa o kadar çok) + üst üste doğru cevap için seri bonusu.
+(Sayı tahmini ve yazılı cevap soruları için bkz. "Etkinlik modu > Soru tipleri".) Çoktan seçmeli: doğru cevap, sorunun azami puanının (varsayılan 1000) %30-%100'ü kadar puan kazandırır (ne kadar hızlıysa o kadar çok) + üst üste doğru cevap için seri bonusu.
 
 ## Notlar
 
@@ -107,4 +111,4 @@ Quizlerin yeniden dağıtımda kaybolmaması için bir kalıcı disk/volume bağ
 npm install
 npm test
 ```
-`test/server.test.js` sunucuyu geçici bir `DATA_DIR` ile başlatıp host girişi, oturum token'ı, yetkisiz erişim ve tam bir oyun akışını (katıl, cevapla, kilitle, göster, sonraki) doğrular. GitHub Actions aynı testleri her push'ta çalıştırır.
+`test/server.test.js` sunucuyu geçici bir `DATA_DIR` ile başlatıp host girişi, oturum token'ı, yetkisiz erişim ve tam bir oyun akışını (katıl, cevapla, kilitle, göster, sonraki) doğrular; ayrıca sayı tahmini puanlaması (en yakın bonusu, aralık), yazılı cevap eşleştirmesi (Türkçe karakter, yazım hatası, yanlış cevap) ve cevapların "Cevabı göster"den önce sızmadığını test eder. GitHub Actions aynı testleri her push'ta çalıştırır.

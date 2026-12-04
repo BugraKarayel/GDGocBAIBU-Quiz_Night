@@ -183,7 +183,9 @@
         "correct": 3,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 206
       },
       {
         "text": "Dünya üzerinde kaç ülke vardır (BM üyeleri + gözlemci devletler)?",
@@ -196,7 +198,9 @@
         "correct": 0,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 195
       },
       {
         "text": "Everest'in yüksekliği kaç metredir?",
@@ -209,7 +213,10 @@
         "correct": 2,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 8849,
+        "unit": "m"
       },
       {
         "text": "Yetişkin bir insanda ortalama kaç litre kan bulunur?",
@@ -222,7 +229,10 @@
         "correct": 1,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 5,
+        "unit": "L"
       },
       {
         "text": "Standart bir piyanoda kaç tuş vardır?",
@@ -235,7 +245,9 @@
         "correct": 0,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 88
       },
       {
         "text": "Normal yürüyüşle 1 km yaklaşık kaç dakika sürer?",
@@ -248,7 +260,11 @@
         "correct": 3,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 12,
+        "answerMax": 15,
+        "unit": "dk"
       },
       {
         "text": "Bir ev kedisinin ortalama ömrü kaç yıldır?",
@@ -261,7 +277,11 @@
         "correct": 3,
         "time": 20,
         "points": 1000,
-        "section": "En Yakın Tahmin"
+        "section": "En Yakın Tahmin",
+        "type": "estimate",
+        "answer": 12,
+        "answerMax": 15,
+        "unit": "yıl"
       },
       {
         "text": "Bu emojiler hangi atasözü?",
@@ -275,7 +295,11 @@
         "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
-        "display": "🦶🛏️📏"
+        "display": "🦶🛏️📏",
+        "type": "text",
+        "accepted": [
+          "Ayağını yorganına göre uzat"
+        ]
       },
       {
         "text": "Bu emojiler hangi atasözü?",
@@ -289,7 +313,11 @@
         "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
-        "display": "🍇👀🍇⬛"
+        "display": "🍇👀🍇⬛",
+        "type": "text",
+        "accepted": [
+          "Üzüm üzüme baka baka kararır"
+        ]
       },
       {
         "text": "Bu emojiler hangi atasözü?",
@@ -303,7 +331,11 @@
         "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
-        "display": "💧💧🏞️🌊"
+        "display": "💧💧🏞️🌊",
+        "type": "text",
+        "accepted": [
+          "Damlaya damlaya göl olur"
+        ]
       },
       {
         "text": "Bu emojiler hangi atasözü?",
@@ -317,7 +349,12 @@
         "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
-        "display": "🗣️🥈🤫🥇"
+        "display": "🗣️🥈🤫🥇",
+        "type": "text",
+        "accepted": [
+          "Söz gümüşse sükût altındır",
+          "Söz gümüşse sükut altındır"
+        ]
       },
       {
         "text": "Bu emojiler hangi atasözü?",
@@ -331,7 +368,11 @@
         "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
-        "display": "🍞🦁👄"
+        "display": "🍞🦁👄",
+        "type": "text",
+        "accepted": [
+          "Ekmek aslanın ağzında"
+        ]
       },
       {
         "text": "Bu hangi marka?",
@@ -346,7 +387,11 @@
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🟠🛍️👗📦",
-        "hint": "Turuncu renk + online alışveriş ve moda"
+        "hint": "Turuncu renk + online alışveriş ve moda",
+        "type": "text",
+        "accepted": [
+          "Trendyol"
+        ]
       },
       {
         "text": "Bu hangi marka?",
@@ -361,7 +406,11 @@
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🚙🔋🇹🇷⚡",
-        "hint": "Yerli elektrikli otomobil"
+        "hint": "Yerli elektrikli otomobil",
+        "type": "text",
+        "accepted": [
+          "Togg"
+        ]
       },
       {
         "text": "Bu hangi marka?",
@@ -376,7 +425,11 @@
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🐊👕🎾",
-        "hint": "Timsah logosu + polo tişört"
+        "hint": "Timsah logosu + polo tişört",
+        "type": "text",
+        "accepted": [
+          "Lacoste"
+        ]
       },
       {
         "text": "Bu hangi marka?",
@@ -391,7 +444,12 @@
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🔴🐂🪽⚡",
-        "hint": "Kırmızı boğa + kanatlandırır"
+        "hint": "Kırmızı boğa + kanatlandırır",
+        "type": "text",
+        "accepted": [
+          "Red Bull",
+          "Redbull"
+        ]
       },
       {
         "text": "Bu hangi marka?",
@@ -406,7 +464,13 @@
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🐦🔵💬",
-        "hint": "Mavi kuş ikonu + mikroblog"
+        "hint": "Mavi kuş ikonu + mikroblog",
+        "type": "text",
+        "accepted": [
+          "Twitter (X)",
+          "Twitter",
+          "X"
+        ]
       },
       {
         "text": "Bu yakın çekim hangi meyve?",
