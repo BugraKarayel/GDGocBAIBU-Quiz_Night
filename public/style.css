@@ -308,3 +308,7 @@ body.ingame .hq-bar button#helpBtn { font-size: clamp(1rem, 1.2vw, 1.6rem); widt
 body.ingame .pod .nm { font-size: clamp(1.4rem, 2.4vw, 3rem); }
 body.ingame .pod .psc { font-size: clamp(1.1rem, 1.6vw, 2rem); }
 body.ingame .final .rest li { font-size: clamp(1rem, 1.4vw, 1.8rem); }
+
+/* Memory round: nothing else is on screen while the photo is shown, so make it big and centered */
+.pq .pimg.memimg { max-height: 68vh; width: auto; max-width: 100%; }
+#v-question[data-phase="memorize"] .hq-mid .qimg { align-self: center; }

@@ -163,6 +163,7 @@ socket.on('question:start', (q) => {
   if (q.image && q.imageUrl) { img.src = q.imageUrl; img.classList.remove('hidden'); }
   else { img.classList.add('hidden'); img.removeAttribute('src'); }
   curImgMemorize = !!q.memorize;
+  img.classList.toggle('memimg', curImgMemorize); // memory round: show the photo as large as the screen allows
   clearInterval(qTimer);
   if (q.memorize) {
     // memory round: image shown, answers closed until the memorize time is over
