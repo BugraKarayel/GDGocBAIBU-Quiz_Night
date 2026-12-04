@@ -312,3 +312,7 @@ body.ingame .final .rest li { font-size: clamp(1rem, 1.4vw, 1.8rem); }
 /* Memory round: nothing else is on screen while the photo is shown, so make it big and centered */
 .pq .pimg.memimg { max-height: 68vh; width: auto; max-width: 100%; }
 #v-question[data-phase="memorize"] .hq-mid .qimg { align-self: center; }
+
+/* Typed / estimate question while open: no option tiles, so the waiting note stays small and the photo gets the space */
+.hq:not(.res) .hostopts.typed { height: auto; padding: 6px 0 4px; }
+.hq:not(.res) .hq-mid:has(+ .hostopts.typed) .qimg { align-self: center; }

@@ -634,7 +634,7 @@
           "Bin işit bir söyleme"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 20,
         "points": 500,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🌳👶➡️↩️",
@@ -652,7 +652,7 @@
           "Su uyur düşman uyumaz"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 20,
         "points": 500,
         "section": "Emoji Tahmin – Atasözü",
         "display": "💧🏺🛤️💥",
@@ -670,7 +670,7 @@
           "Kaz gelecek yerden tavuk esirgenmez"
         ],
         "correct": 3,
-        "time": 10,
+        "time": 20,
         "points": 500,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🦢➡️🐔🙅",
@@ -688,7 +688,7 @@
           "Ağlarsa anam ağlar"
         ],
         "correct": 1,
-        "time": 10,
+        "time": 20,
         "points": 500,
         "section": "Emoji Tahmin – Atasözü",
         "display": "😂🏠➡️😱",
@@ -706,7 +706,7 @@
           "Bin bilsen de bir bilene danış"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🤥🕯️🌙",
@@ -724,7 +724,7 @@
           "Sabır acıdır meyvesi tatlıdır"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🌾🙈⏳🔜",
@@ -742,7 +742,7 @@
           "Her koyun kendi bacağından asılır"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🐱🙅🫀🤢",
@@ -760,7 +760,7 @@
           "Bir kötü yedi mahalleyi bozar"
         ],
         "correct": 3,
-        "time": 10,
+        "time": 20,
         "points": 1000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🍯👅🐍🕳️",
@@ -778,7 +778,7 @@
           "Ateş düştüğü yeri yakar"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 20,
         "points": 2000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🚫🔥➡️🚫💨",
@@ -796,7 +796,7 @@
           "Su akarken testiyi doldur"
         ],
         "correct": 1,
-        "time": 10,
+        "time": 20,
         "points": 2000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "⚒️🔥🔩⏱️",
@@ -814,7 +814,7 @@
           "Bin atlı akına gider"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 20,
         "points": 2000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "🐎🏃🌉📍",
@@ -832,7 +832,7 @@
           "Ayağını yorganına göre uzat"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 20,
         "points": 2000,
         "section": "Emoji Tahmin – Atasözü",
         "display": "👀↔️❤️↔️",
@@ -850,7 +850,7 @@
           "Sprite"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 15,
         "points": 500,
         "section": "Marka – Logo",
         "display": "🔴🥤✍️🎅",
@@ -872,7 +872,7 @@
           "Xiaomi"
         ],
         "correct": 1,
-        "time": 10,
+        "time": 15,
         "points": 500,
         "section": "Marka – Logo",
         "display": "🍎📱💻",
@@ -891,7 +891,7 @@
           "Popeyes"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 15,
         "points": 500,
         "section": "Marka – Logo",
         "display": "🍔🍟🟡🤡",
@@ -913,7 +913,7 @@
           "Reebok"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 15,
         "points": 500,
         "section": "Marka – Logo",
         "display": "✔️👟🏃",
@@ -932,7 +932,7 @@
           "Twitch"
         ],
         "correct": 2,
-        "time": 10,
+        "time": 15,
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🟢🎧🎵",
@@ -951,7 +951,7 @@
           "Porsche"
         ],
         "correct": 1,
-        "time": 10,
+        "time": 15,
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🐎🔴🏎️🇮🇹",
@@ -970,7 +970,7 @@
           "Vivense"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 15,
         "points": 1000,
         "section": "Marka – Logo",
         "display": "🟦🟨🪑🔧",
@@ -990,7 +990,7 @@
           "Gloria Jean's"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 15,
         "points": 2000,
         "section": "Marka – Logo",
         "display": "🧜‍♀️☕🟢",
@@ -1009,7 +1009,7 @@
           "Superonline"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 15,
         "points": 2000,
         "section": "Marka – Logo",
         "display": "🌼💛📱🇹🇷",
@@ -1028,7 +1028,7 @@
           "Peugeot"
         ],
         "correct": 1,
-        "time": 10,
+        "time": 15,
         "points": 2000,
         "section": "Marka – Logo",
         "display": "🐆🦘👟",
@@ -1047,7 +1047,7 @@
           "Total"
         ],
         "correct": 0,
-        "time": 10,
+        "time": 15,
         "points": 2000,
         "section": "Marka – Logo",
         "display": "🐚🟡🔴⛽",
@@ -1248,6 +1248,6 @@
         "section": "Hızlı Düşün"
       }
     ],
-    "rev": 4
+    "rev": 5
   }
 ]
